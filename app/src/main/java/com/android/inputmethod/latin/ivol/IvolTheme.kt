@@ -2,7 +2,9 @@ package com.android.inputmethod.latin.ivol
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.view.ContextThemeWrapper
+import android.view.View
 
 /**
  * IVOL: light / dark theme choice for the keyboard and our screens.
@@ -51,4 +53,18 @@ object IvolTheme {
 
     /** Color from the current theme of [ctx] (its resources already carry the override). */
     @JvmStatic fun color(ctx: Context, id: Int): Int = ctx.getColor(id)
+
+    /**
+     * IVOL: opt [view] out of the vendor / system force-dark feature.
+     *
+     * MIUI 12 (Android 10) applies force dark to the IME as if it were a light-mode app: it
+     * inverts low-luminance fills, so our dark keys (#242B30) turned into #E3ECF3 while the
+     * light labels were left alone — light-on-light, unreadable. We paint the palette ourselves,
+     * so the feature must stay away from the keyboard.
+     */
+    @JvmStatic fun disableForceDark(view: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            view.isForceDarkAllowed = false
+        }
+    }
 }
