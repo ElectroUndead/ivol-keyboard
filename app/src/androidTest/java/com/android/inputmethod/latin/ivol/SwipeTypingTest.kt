@@ -17,14 +17,20 @@
 
 package com.android.inputmethod.latin.ivol
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Point
+import android.graphics.PorterDuff
+import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -220,6 +226,130 @@ class SwipeTypingTest {
             Log.d(TAG, "emoji key on the symbols page: " +
                     (emojiKey?.let { "${it.x}..${it.x + it.width}" } ?: "missing"))
             assertTrue("emoji is not reachable from the symbols page", emojiKey != null)
+        }
+    }
+
+    /**
+     * The voice control must read as a two-slot panel, not as a floating glyph. Inflate the real
+     * selector under both night configurations, draw it into a bitmap and count opaque pixels:
+     * a transparent default or a shrunken recording circle would leave most of the button empty.
+     */
+    @Test
+    fun topBarVoicePanelFillsTwoSlotsInEveryState() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+
+            var liveWidth = 0
+            var liveHeight = 0
+            var nightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+            var voice: ImageButton? = null
+            instrumentation.runOnMainSync {
+                val ime = ClipboardHistory.ime ?: return@runOnMainSync
+                val decor = ime.window?.window?.decorView ?: return@runOnMainSync
+                voice = decor.findViewById<ImageButton>(
+                    com.android.inputmethod.latin.R.id.ivol_tb_voice)
+                liveWidth = voice?.width ?: 0
+                liveHeight = voice?.height ?: 0
+                nightMode = decor.context.resources.configuration.uiMode and
+                        Configuration.UI_MODE_NIGHT_MASK
+            }
+            assertTrue("no live voice button in the top bar", liveWidth > 0 && liveHeight > 0)
+            Log.d(TAG, "live voice button ${liveWidth}x${liveHeight}px, uiMode=$nightMode")
+
+            val shortHeight = Math.round(36 * targetContext.resources.displayMetrics.density)
+            val states = listOf("default", "pressed", "selected")
+            for (uiMode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+                val configuration = Configuration(targetContext.resources.configuration)
+                configuration.uiMode =
+                    (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or uiMode
+                val context = targetContext.createConfigurationContext(configuration)
+                val theme = if (uiMode == Configuration.UI_MODE_NIGHT_YES) "night" else "day"
+
+                for (heightPx in listOf(liveHeight, shortHeight)) {
+                    val button = ImageButton(context)
+                    button.setBackgroundResource(
+                        com.android.inputmethod.latin.R.drawable.ivol_toolbar_voice_bg)
+                    button.measure(
+                        View.MeasureSpec.makeMeasureSpec(liveWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+                    )
+                    button.layout(0, 0, button.measuredWidth, button.measuredHeight)
+                    button.background.setBounds(0, 0, button.measuredWidth, button.measuredHeight)
+
+                    for (state in states) {
+                        button.isPressed = state == "pressed"
+                        button.isSelected = state == "selected"
+                        button.refreshDrawableState()
+                        val span = visibleSpanPx(
+                            button.background, button.measuredWidth, button.measuredHeight)
+                        Log.d(TAG, "voice panel $theme h=${heightPx} $state span=$span/$liveWidth")
+                        assertTrue(
+                            "voice panel $theme $state @${heightPx}px spans only $span of " +
+                                "$liveWidth px (need 90%)",
+                            span >= liveWidth * 9 / 10
+                        )
+                    }
+                }
+            }
+
+            // All geometry assertions pass. Now capture the real IME button in each state so the
+            // panel can be inspected; "selected" also tints the glyph like a real recording.
+            val theme = if (nightMode == Configuration.UI_MODE_NIGHT_YES) "night" else "day"
+            for (state in states) {
+                instrumentation.runOnMainSync {
+                    val view = voice ?: return@runOnMainSync
+                    view.isPressed = state == "pressed"
+                    view.isSelected = state == "selected"
+                    if (state == "selected") {
+                        // The real IME tints the mic glyph, not the panel background.
+                        view.setColorFilter(
+                            view.context.getColor(
+                                com.android.inputmethod.latin.R.color.ivol_t_on_accent),
+                            PorterDuff.Mode.SRC_IN
+                        )
+                    } else {
+                        view.clearColorFilter()
+                    }
+                    view.refreshDrawableState()
+                    view.invalidate()
+                }
+                device.waitForIdle()
+                capture("voice_panel_${theme}_${state}.png")
+            }
+            instrumentation.runOnMainSync {
+                val view = voice ?: return@runOnMainSync
+                view.clearColorFilter()
+                view.isPressed = false
+                view.isSelected = false
+                view.refreshDrawableState()
+                view.invalidate()
+            }
+            device.waitForIdle()
+        }
+    }
+
+    /** Draws a background into a bitmap and counts opaque pixels across its centerline. */
+    private fun visibleSpanPx(background: Drawable, width: Int, height: Int): Int {
+        background.setBounds(0, 0, width, height)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            background.draw(canvas)
+            val y = height / 2
+            var first = -1
+            var last = -1
+            for (x in 0 until width) {
+                if (Color.alpha(bitmap.getPixel(x, y)) != 0) {
+                    if (first < 0) first = x
+                    last = x
+                }
+            }
+            return if (first < 0) 0 else last - first + 1
+        } finally {
+            bitmap.recycle()
         }
     }
 
