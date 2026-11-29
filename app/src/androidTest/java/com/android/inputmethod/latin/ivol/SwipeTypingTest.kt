@@ -31,6 +31,7 @@ import com.android.inputmethod.keyboard.Key
 import com.android.inputmethod.keyboard.Keyboard
 import com.android.inputmethod.keyboard.KeyboardSwitcher
 import com.android.inputmethod.keyboard.KeyboardView
+import com.android.inputmethod.latin.common.Constants
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +55,8 @@ class SwipeTypingTest {
         assertIvolIsTheCurrentIme()
 
         ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
-            val (keyboard, offset) = waitForKeyboard()
+            showKeyboard(scenario)
+            val (keyboard, offset) = waitForKeyboard(scenario)
             Log.d(TAG, "offset=${offset[0]},${offset[1]}")
 
             // The IME keeps whichever subtype the device uses, so a Russian phone lays out
@@ -95,6 +97,49 @@ class SwipeTypingTest {
         }
     }
 
+    /**
+     * Holds the Delete key down and checks that whole words disappear instead of single
+     * characters.
+     *
+     * The key repeat is not injected: the DOWN event starts the keyboard's own repeat timer, the
+     * test just keeps the finger down long enough for it to fire, so the code path under test is
+     * the one a real finger exercises.
+     */
+    @Test
+    fun holdDeleteRemovesWholeWords() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            val (keyboard, _) = waitForKeyboard(scenario)
+            val deleteKey = keyboard.sortedKeys.firstOrNull { it.code == Constants.CODE_DELETE }
+                ?: throw AssertionError("no Delete key on the current layout")
+
+            scenario.onActivity { activity ->
+                activity.editText.setText(FIELD_BEFORE_HOLD)
+                activity.editText.setSelection(activity.editText.text.length)
+            }
+            device.waitForIdle()
+            Thread.sleep(CLEAR_SETTLE_MS)
+
+            val at = stableKeyboardOffset()
+            holdKey(deleteKey, at, HOLD_MS)
+            device.waitForIdle()
+            Thread.sleep(COMMIT_SETTLE_MS)
+
+            val remaining = readField(scenario)
+            capture("after_hold_delete.png")
+            Log.d(TAG, "hold delete: \"$FIELD_BEFORE_HOLD\" -> \"$remaining\"")
+            // Refusing the field to be empty in one shot would mean a single repeat deletes the
+            // word twice, so both a one-word and a two-word result are accepted; what matters is
+            // that no partial word ("hello worl") is left behind.
+            assertTrue(
+                "held Delete left a partial word: \"$remaining\"",
+                remaining.isEmpty() || remaining == "hello"
+            )
+        }
+    }
+
     private fun clearField(scenario: ActivityScenario<SwipeTestActivity>) {
         scenario.onActivity { it.editText.setText("") }
         device.waitForIdle()
@@ -118,13 +163,39 @@ class SwipeTypingTest {
         )
     }
 
+    /**
+     * Asks the IME to show itself right away. stateAlwaysVisible in the manifest is not
+     * enough on every ROM: some emulators bind the IME but never request the input view.
+     */
+    private fun showKeyboard(scenario: ActivityScenario<SwipeTestActivity>) {
+        scenario.onActivity { activity ->
+            activity.editText.requestFocus()
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                    as android.view.inputmethod.InputMethodManager
+            val shown = imm.showSoftInput(
+                activity.editText,
+                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+            )
+            if (!shown) {
+                // Some ROMs answer the polite request with false; SHOW_FORCED is not refused.
+                imm.toggleSoftInput(
+                    android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0
+                )
+            }
+        }
+        device.waitForIdle()
+    }
+
     /** Waits until the switcher has a layout and the view it draws on is attached. */
-    private fun waitForKeyboard(): Pair<Keyboard, IntArray> {
+    private fun waitForKeyboard(scenario: ActivityScenario<SwipeTestActivity>): Pair<Keyboard, IntArray> {
         val deadline = System.currentTimeMillis() + KEYBOARD_TIMEOUT_MS
+        var polls = 0
         while (System.currentTimeMillis() < deadline) {
             val keyboard = KeyboardSwitcher.getInstance()?.keyboard
             val offset = screenOffsetOfKeyboardView()
             if (keyboard != null && offset != null) return keyboard to offset
+            // Some ROMs ignore the first show request, so keep asking while we wait.
+            if (polls++ % 5 == 0) showKeyboard(scenario)
             Thread.sleep(POLL_MS)
         }
         throw AssertionError("no ivol keyboard laid out within ${KEYBOARD_TIMEOUT_MS}ms")
@@ -221,6 +292,15 @@ class SwipeTypingTest {
         return path
     }
 
+    /** Presses a key and keeps the finger down so the keyboard's own repeat timer fires. */
+    private fun holdKey(key: Key, offset: IntArray, holdMs: Long) {
+        val point = Point(offset[0] + key.x + key.width / 2, offset[1] + key.y + key.height / 2)
+        val downTime = SystemClock.uptimeMillis()
+        dispatch(MotionEvent.ACTION_DOWN, point, offset, downTime, downTime)
+        Thread.sleep(holdMs)
+        dispatch(MotionEvent.ACTION_UP, point, offset, downTime, SystemClock.uptimeMillis())
+    }
+
     /** Screenshots let a failed run be diagnosed without re-running it. */
     private fun capture(name: String) {
         val dir = targetContext.getExternalFilesDir(null) ?: return
@@ -235,12 +315,14 @@ class SwipeTypingTest {
     private companion object {
         val WORDS_LATIN = listOf("hello", "world", "keyboard", "typing", "swipe", "thanks")
         val WORDS_CYRILLIC = listOf("привет", "спасибо", "хорошо", "москва", "работа", "время")
+        const val FIELD_BEFORE_HOLD = "hello world "
         const val TAG = "SwipeTest"
         const val STEP_PX = 12f
         const val FRAME_MS = 8L
+        const val HOLD_MS = 700L
         const val COMMIT_SETTLE_MS = 1_200L
         const val CLEAR_SETTLE_MS = 300L
-        const val KEYBOARD_TIMEOUT_MS = 5_000L
+        const val KEYBOARD_TIMEOUT_MS = 15_000L
         const val POLL_MS = 100L
         const val OFFSET_SETTLE_POLLS = 6
     }

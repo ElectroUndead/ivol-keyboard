@@ -47,6 +47,7 @@ import com.android.inputmethod.latin.Suggest.OnGetSuggestedWordsCallback;
 import com.android.inputmethod.latin.SuggestedWords;
 import com.android.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import com.android.inputmethod.latin.WordComposer;
+import com.android.inputmethod.latin.WordDeleteHelper;
 import com.android.inputmethod.latin.common.Constants;
 import com.android.inputmethod.latin.common.InputPointers;
 import com.android.inputmethod.latin.common.StringUtils;
@@ -73,6 +74,10 @@ import javax.annotation.Nonnull;
  */
 public final class InputLogic {
     private static final String TAG = InputLogic.class.getSimpleName();
+    // IVOL: shortest gap between two word deletes while the Delete key is held.
+    private static final long WORD_DELETE_INTERVAL_MS = 250;
+    // IVOL: how far back a held Delete looks for the word it is about to remove.
+    private static final int MAX_WORD_LOOKBEHIND = 128;
 
     // TODO : Remove this member when we can.
     final LatinIME mLatinIME;
@@ -96,6 +101,8 @@ public final class InputLogic {
     private final RecapitalizeStatus mRecapitalizeStatus = new RecapitalizeStatus();
 
     private int mDeleteCount;
+    // IVOL: timestamp of the last word deleted by a held Delete key, see deleteWordOnKeyRepeat.
+    private long mLastWordDeleteTime;
     private long mLastKeyTime;
     public final TreeSet<Long> mCurrentlyPressedHardwareKeys = new TreeSet<>();
 
@@ -1037,6 +1044,12 @@ public final class InputLogic {
                 ? InputTransaction.SHIFT_UPDATE_LATER : InputTransaction.SHIFT_UPDATE_NOW;
         inputTransaction.requireShiftUpdate(shiftUpdateKind);
 
+        // IVOL: a held Delete removes whole words, one at a time, like Gboard and Yandex do.
+        if (event.isKeyRepeat()) {
+            deleteWordOnKeyRepeat(inputTransaction);
+            return;
+        }
+
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
             // If we are in the middle of a recorrection, we need to commit the recorrection
             // first so that we can remove the character at the current cursor position.
@@ -1244,6 +1257,66 @@ public final class InputLogic {
                         false /* forStartInput */, currentKeyboardScriptId);
             }
         }
+    }
+
+    /**
+     * IVOL: removes one word for a repeated (held) Delete key press.
+     *
+     * The key repeat timer fires every {@code config_key_repeat_interval} (50 ms), and deleting a
+     * word that often would empty the field before the finger is lifted, so repeats closer than
+     * {@link #WORD_DELETE_INTERVAL_MS} are swallowed on purpose. The first press still deletes a
+     * single character: holding the key is what switches the key to word granularity.
+     */
+    private void deleteWordOnKeyRepeat(final InputTransaction inputTransaction) {
+        final long now = SystemClock.uptimeMillis();
+        if (now - mLastWordDeleteTime < WORD_DELETE_INTERVAL_MS) {
+            return;
+        }
+        mLastWordDeleteTime = now;
+        // A word delete invalidates both compensating affordances: the swiped word that a single
+        // backspace would have removed, and the typed word an autocorrection would revert to.
+        mLastCommittedGestureWord = null;
+        mLastGestureSeparator = null;
+        mLastComposedWord.deactivate();
+
+        if (mWordComposer.isComposingWord()) {
+            final int composingLength = mWordComposer.size();
+            mWordComposer.reset();
+            mConnection.commitText("", 1);
+            if (composingLength > 0) {
+                StatsUtils.onBackspaceWordDelete(composingLength);
+            }
+            inputTransaction.setRequiresUpdateSuggestions();
+            return;
+        }
+
+        if (mConnection.hasSelection()) {
+            final int selectionLength = mConnection.getExpectedSelectionEnd()
+                    - mConnection.getExpectedSelectionStart();
+            if (selectionLength > 0) {
+                final CharSequence selection = mConnection.getSelectedText(0 /* 0 for no styles */);
+                mConnection.setSelection(mConnection.getExpectedSelectionEnd(),
+                        mConnection.getExpectedSelectionEnd());
+                mConnection.deleteTextBeforeCursor(selectionLength);
+                if (!TextUtils.isEmpty(selection)) {
+                    unlearnWord(selection.toString(), inputTransaction.mSettingsValues,
+                            Constants.EVENT_BACKSPACE);
+                }
+                StatsUtils.onBackspaceSelectedText(selectionLength);
+                inputTransaction.setRequiresUpdateSuggestions();
+            }
+            return;
+        }
+
+        final CharSequence textBeforeCursor =
+                mConnection.getTextBeforeCursor(MAX_WORD_LOOKBEHIND, 0);
+        final int deletionLength = WordDeleteHelper.getWordDeletionLength(textBeforeCursor);
+        if (deletionLength <= 0) {
+            return;
+        }
+        mConnection.deleteTextBeforeCursor(deletionLength);
+        StatsUtils.onBackspaceWordDelete(deletionLength);
+        inputTransaction.setRequiresUpdateSuggestions();
     }
 
     String getWordAtCursor(final SettingsValues settingsValues, final int currentKeyboardScriptId) {
