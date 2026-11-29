@@ -11,7 +11,8 @@
     <color name="ivol_t_key_action">#5064FF</color>
     <color name="ivol_t_key_action_pressed">#3B4DE0</color>
     <color name="ivol_t_text">#1E2124</color>
-    <color name="ivol_t_hint">#80868C</color>
+    <!-- Darkened from #80868C: on a white key it gave 3.68:1, below the 4.5:1 WCAG AA floor. -->
+    <color name="ivol_t_hint">#6E747A</color>
     <color name="ivol_t_sub">#6B737A</color>
     <color name="ivol_t_space_label">#5F666D</color>
     <color name="ivol_t_icon">#3C4043</color>
