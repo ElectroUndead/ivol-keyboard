@@ -168,12 +168,29 @@ class IvolSettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        root.addView(TextView(this).apply {
-            setText("Настройки клавиатуры")
-            setTextColor(cText)
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
+        // Title row: [Настройки клавиатуры .......... (update icon)].
+        // The icon = check + install the update right away, no scrolling down.
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(16))
+            addView(TextView(this@IvolSettingsActivity).apply {
+                setText("Настройки клавиатуры")
+                setTextColor(cText)
+                textSize = 22f
+                typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(android.widget.ImageButton(this@IvolSettingsActivity).apply {
+                setImageResource(com.android.inputmethod.latin.R.drawable.ivol_ic_update)
+                setColorFilter(accent)
+                setBackgroundResource(com.android.inputmethod.latin.R.drawable.ivol_toolbar_button_bg)
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                contentDescription = "Обновить"
+                setOnClickListener {
+                    scrollToUpdates()
+                    IvolUpdater.checkNow(this@IvolSettingsActivity)
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
         })
 
         // Theme: always visible at the top (light / dark / as the system).
