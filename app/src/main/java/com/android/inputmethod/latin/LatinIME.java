@@ -29,6 +29,7 @@ import android.content.DialogInterface;
 import android.content.DialogInterface.OnClickListener;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -130,13 +131,13 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
      * A broadcast intent action to hide the software keyboard.
      */
     static final String ACTION_HIDE_SOFT_INPUT =
-            "com.android.inputmethod.latin.HIDE_SOFT_INPUT";
+            BuildConfig.APPLICATION_ID + ".HIDE_SOFT_INPUT";
 
     /**
      * A custom permission for external apps to send {@link #ACTION_HIDE_SOFT_INPUT}.
      */
     static final String PERMISSION_HIDE_SOFT_INPUT =
-            "com.android.inputmethod.latin.HIDE_SOFT_INPUT";
+            BuildConfig.APPLICATION_ID + ".HIDE_SOFT_INPUT";
 
     /**
      * The name of the scheme used by the Package Manager to warn of a new package installation,
@@ -621,6 +622,8 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             mIvolLiveHandler.removeCallbacks(mIvolLiveRebuild);
             mIvolLiveHandler.postDelayed(mIvolLiveRebuild, 60);
         });
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .registerOnSharedPreferenceChangeListener(mDefaultPrefsListener);
 
         mHandler.onCreate();
 
@@ -775,6 +778,9 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         com.android.inputmethod.latin.ivol.ClipboardHistory.shutdown();
         com.android.inputmethod.latin.ivol.IvolTranslator.release();
         mDictionaryFacilitator.closeDictionaries();
+        mIvolLiveHandler.removeCallbacksAndMessages(null);
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .unregisterOnSharedPreferenceChangeListener(mDefaultPrefsListener);
         mSettings.onDestroy();
         unregisterReceiver(mHideSoftInputReceiver);
         unregisterReceiver(mRingerModeChangeReceiver);
@@ -865,6 +871,27 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     private final android.os.Handler mIvolLiveHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mIvolLiveRebuild = this::ivolRebuildLive;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mDefaultPrefsListener =
+            (prefs, key) -> {
+                if (Settings.PREF_GESTURE_INPUT.equals(key)
+                        || Settings.PREF_GESTURE_PREVIEW_TRAIL.equals(key)
+                        || Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT.equals(key)) {
+                    // Run after Settings.onSharedPreferenceChanged updates mSettings.getCurrent().
+                    mIvolLiveHandler.post(this::ivolApplyGestureSettings);
+                }
+            };
+
+    private void ivolApplyGestureSettings() {
+        final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        final SettingsValues currentSettingsValues = mSettings.getCurrent();
+        if (mainKeyboardView == null || currentSettingsValues == null) {
+            return;
+        }
+        mainKeyboardView.setGestureHandlingEnabledByUser(
+                currentSettingsValues.mGestureInputEnabled,
+                currentSettingsValues.mGestureTrailEnabled,
+                currentSettingsValues.mGestureFloatingPreviewTextEnabled);
+    }
 
     /** IVOL: re-create the keyboard view with the new look settings while it is visible. */
     private void ivolRebuildLive() {
@@ -879,6 +906,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         if (mKeyboardSwitcher.getMainKeyboardView() != null) {
             mKeyboardSwitcher.loadKeyboard(editorInfo, mSettings.getCurrent(),
                     getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+            ivolApplyGestureSettings();
         }
     }
 
@@ -1557,6 +1585,12 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
                 return true;
             }
             return false;
+        case Constants.CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS:
+            ivolSwitchSubtype(-1);
+            return true;
+        case Constants.CUSTOM_CODE_LANGUAGE_SWIPE_NEXT:
+            ivolSwitchSubtype(1);
+            return true;
         }
         return false;
     }
@@ -1589,6 +1623,15 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     // IVOL: the globe key cycles through the languages switched on in IVOL settings
     // (ivol/IvolLanguages.kt, default RU + EN), regardless of the system subtype settings.
     public void switchToNextSubtype() {
+        ivolSwitchSubtype(1);
+    }
+
+    static int ivolNextSubtypeIndex(final int currentIndex, final int step, final int count) {
+        return ((currentIndex + step) % count + count) % count;
+    }
+
+    /** IVOL: step through the enabled languages: +1 = next (globe, swipe right), -1 = previous. */
+    public void ivolSwitchSubtype(final int step) {
         final IBinder token = getWindow().getWindow().getAttributes().token;
         final android.view.inputmethod.InputMethodInfo imi = mRichImm.getInputMethodInfoOfThisIme();
         final InputMethodSubtype current = mRichImm.getInputMethodManager()
@@ -1602,7 +1645,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         final int count = ours.size();
         if (count < 2) return;
         final int index = Math.max(0, ours.indexOf(current));
-        mRichImm.setInputMethodAndSubtype(token, ours.get((index + 1) % count));
+        mRichImm.setInputMethodAndSubtype(token, ours.get(ivolNextSubtypeIndex(index, step, count)));
     }
 
     // TODO: Instead of checking for alphabetic keyboard here, separate keycodes for

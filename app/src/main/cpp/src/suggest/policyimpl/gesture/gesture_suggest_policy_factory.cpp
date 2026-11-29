@@ -15,7 +15,9 @@
  */
 
 #include "gesture_suggest_policy_factory.h"
+#include "suggest/policyimpl/gesture/gesture_suggest_policy.h"
 
 namespace latinime {
-    const SuggestPolicy *(*GestureSuggestPolicyFactory::sGestureSuggestFactoryMethod)() = 0;
+    const SuggestPolicy *(*GestureSuggestPolicyFactory::sGestureSuggestFactoryMethod)() =
+            GestureSuggestPolicy::getInstance;
 } // namespace latinime

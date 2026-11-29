@@ -21,6 +21,7 @@
 #include "dictionary/interface/dictionary_structure_with_buffer_policy.h"
 #include "dictionary/property/ngram_context.h"
 #include "suggest/core/dictionary/dictionary.h"
+#include "suggest/core/suggest_options.h"
 
 namespace latinime {
 
@@ -66,14 +67,12 @@ void DicTraverseSession::initializeProximityInfoStates(const int *const inputCod
         const int maxPointerCount) {
     ASSERT(1 <= maxPointerCount && maxPointerCount <= MAX_POINTER_COUNT_G);
     mInputSize = 0;
+    const bool isGesture = (mSuggestOptions && mSuggestOptions->isGesture())
+            || maxPointerCount == MAX_POINTER_COUNT_G;
     for (int i = 0; i < maxPointerCount; ++i) {
         mProximityInfoStates[i].initInputParams(i, maxSpatialDistance, getProximityInfo(),
                 inputCodePoints, inputSize, inputXs, inputYs, times, pointerIds,
-                // Right now the line below is trying to figure out whether this is a gesture by
-                // looking at the pointer count and assuming whatever is above the cutoff is
-                // a gesture and whatever is below is type. This is hacky and incorrect, we
-                // should pass the correct information instead.
-                maxPointerCount == MAX_POINTER_COUNT_G,
+                isGesture,
                 getDictionaryStructurePolicy()->getHeaderStructurePolicy()->getLocale());
         mInputSize += mProximityInfoStates[i].size();
     }

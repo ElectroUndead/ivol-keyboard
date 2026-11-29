@@ -36,6 +36,8 @@ import com.android.inputmethod.keyboard.Keyboard;
 import com.android.inputmethod.keyboard.KeyboardSwitcher;
 import com.android.inputmethod.latin.Dictionary;
 import com.android.inputmethod.latin.DictionaryFacilitator;
+import com.android.inputmethod.latin.GestureAutoSpaceHelper;
+import com.android.inputmethod.latin.GestureWordBackspaceHelper;
 import com.android.inputmethod.latin.LastComposedWord;
 import com.android.inputmethod.latin.LatinIME;
 import com.android.inputmethod.latin.NgramContext;
@@ -45,6 +47,7 @@ import com.android.inputmethod.latin.Suggest.OnGetSuggestedWordsCallback;
 import com.android.inputmethod.latin.SuggestedWords;
 import com.android.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import com.android.inputmethod.latin.WordComposer;
+import com.android.inputmethod.latin.WordDeleteHelper;
 import com.android.inputmethod.latin.common.Constants;
 import com.android.inputmethod.latin.common.InputPointers;
 import com.android.inputmethod.latin.common.StringUtils;
@@ -71,6 +74,12 @@ import javax.annotation.Nonnull;
  */
 public final class InputLogic {
     private static final String TAG = InputLogic.class.getSimpleName();
+    // IVOL: shortest gap between two word deletes while the Delete key is held.
+    private static final long WORD_DELETE_INTERVAL_MS = 250;
+    // IVOL: how far back a held Delete looks for the word it is about to remove.
+    private static final int MAX_WORD_LOOKBEHIND = 128;
+    // IVOL: how far back a Delete swipe looks for the sentence boundary.
+    private static final int MAX_SENTENCE_LOOKBEHIND = 2048;
 
     // TODO : Remove this member when we can.
     final LatinIME mLatinIME;
@@ -94,11 +103,27 @@ public final class InputLogic {
     private final RecapitalizeStatus mRecapitalizeStatus = new RecapitalizeStatus();
 
     private int mDeleteCount;
+    // IVOL: timestamp of the last word deleted by a held Delete key, see deleteWordOnKeyRepeat.
+    private long mLastWordDeleteTime;
     private long mLastKeyTime;
     public final TreeSet<Long> mCurrentlyPressedHardwareKeys = new TreeSet<>();
 
     // Keeps track of most recently inserted text (multi-character key) for reverting
     private String mEnteredText;
+
+    // IVOL: the last word committed from a swipe gesture. The first backspace after it
+    // deletes the whole word (like Yandex/Gboard); later backspaces delete one character.
+    // The "pending" fields survive the deactivation of LastComposedWord that happens at
+    // the end of the event which committed the word (typically a space).
+    private String mLastCommittedGestureWord;
+    private String mLastGestureSeparator;
+    private int mGestureCommitSequence;
+    private int mGestureCommitSequenceAtEventStart;
+    // Unlike typed input, a swiped word always needs a separator before it when the
+    // previous character is a word character. Some fields (for example the Contacts
+    // name field) do not report themselves as auto-space friendly, but they must still
+    // separate two swiped words.
+    private boolean mGestureAutoSpacePending;
 
     // TODO: This boolean is persistent state and causes large side effects at unexpected times.
     // Find a way to remove it for readability.
@@ -438,6 +463,7 @@ public final class InputLogic {
             @Nonnull final Event event, final int keyboardShiftMode,
             final int currentKeyboardScriptId, final LatinIME.UIHandler handler) {
         mWordBeingCorrectedByCursor = null;
+        mGestureCommitSequenceAtEventStart = mGestureCommitSequence;
         final Event processedEvent = mWordComposer.processEvent(event);
         final InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 processedEvent, SystemClock.uptimeMillis(), mSpaceState,
@@ -486,6 +512,14 @@ public final class InputLogic {
         if (Constants.CODE_DELETE != processedEvent.mKeyCode) {
             mEnteredText = null;
         }
+        if (mGestureCommitSequence == mGestureCommitSequenceAtEventStart
+                && Constants.CODE_DELETE != processedEvent.mKeyCode) {
+            // Any input after the gesture word was committed invalidates the
+            // "delete whole swiped word" affordance.
+            mLastCommittedGestureWord = null;
+            mLastGestureSeparator = null;
+            mGestureAutoSpacePending = false;
+        }
         mConnection.endBatchEdit();
         return inputTransaction;
     }
@@ -523,11 +557,18 @@ public final class InputLogic {
             }
         }
         final int codePointBeforeCursor = mConnection.getCodePointBeforeCursor();
-        if (Character.isLetterOrDigit(codePointBeforeCursor)
-                || settingsValues.isUsuallyFollowedBySpace(codePointBeforeCursor)) {
+        final CharSequence textAfterCursor = mConnection.getTextAfterCursor(1, 0);
+        final int codePointAfterCursor = textAfterCursor == null || textAfterCursor.length() == 0
+                ? 0 : Character.codePointAt(textAfterCursor, 0);
+        // IVOL: insert a space before a swiped word, but not when the cursor already sits
+        // at a whitespace boundary or right before closing punctuation.
+        if (GestureAutoSpaceHelper.shouldInsertAutoSpaceBeforeGesture(codePointBeforeCursor,
+                settingsValues.isUsuallyFollowedBySpace(codePointBeforeCursor),
+                codePointAfterCursor)) {
             final boolean autoShiftHasBeenOverriden = keyboardSwitcher.getKeyboardShiftMode() !=
                     getCurrentAutoCapsState(settingsValues);
             mSpaceState = SpaceState.PHANTOM;
+            mGestureAutoSpacePending = true;
             if (!autoShiftHasBeenOverriden) {
                 // When we change the space state, we need to update the shift state of the
                 // keyboard unless it has been overridden manually. This is happening for example
@@ -568,6 +609,7 @@ public final class InputLogic {
     }
 
     public void onCancelBatchInput(final LatinIME.UIHandler handler) {
+        mGestureAutoSpacePending = false;
         mInputLogicHandler.onCancelBatchInput();
         handler.showGesturePreviewAndSuggestionStrip(
                 SuggestedWords.getEmptyInstance(), true /* dismissGestureFloatingPreviewText */);
@@ -647,6 +689,16 @@ public final class InputLogic {
             case Constants.CODE_DELETE:
                 handleBackspaceEvent(event, inputTransaction, currentKeyboardScriptId);
                 // Backspace is a functional key, but it affects the contents of the editor.
+                inputTransaction.setDidAffectContents();
+                break;
+            case Constants.CODE_DELETE_WORD_SWIPE:
+                // IVOL: a Delete swipe is a single deliberate gesture, not a key repeat, so it
+                // must never be swallowed by the repeat throttle.
+                deleteWordOnSwipe(inputTransaction, false /* isSentence */);
+                inputTransaction.setDidAffectContents();
+                break;
+            case Constants.CODE_DELETE_SENTENCE_SWIPE:
+                deleteWordOnSwipe(inputTransaction, true /* isSentence */);
                 inputTransaction.setDidAffectContents();
                 break;
             case Constants.CODE_SHIFT:
@@ -1004,6 +1056,12 @@ public final class InputLogic {
                 ? InputTransaction.SHIFT_UPDATE_LATER : InputTransaction.SHIFT_UPDATE_NOW;
         inputTransaction.requireShiftUpdate(shiftUpdateKind);
 
+        // IVOL: a held Delete removes whole words, one at a time, like Gboard and Yandex do.
+        if (event.isKeyRepeat()) {
+            deleteWordOnKeyRepeat(inputTransaction);
+            return;
+        }
+
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
             // If we are in the middle of a recorrection, we need to commit the recorrection
             // first so that we can remove the character at the current cursor position.
@@ -1035,6 +1093,28 @@ public final class InputLogic {
             }
             inputTransaction.setRequiresUpdateSuggestions();
         } else {
+            // IVOL: one backspace right after committing a swiped word deletes the whole word
+            // (including the separator that committed it). A later backspace deletes one char.
+            if (mLastCommittedGestureWord != null) {
+                final String committedWord = mLastCommittedGestureWord;
+                final String separator = mLastGestureSeparator;
+                final CharSequence textBeforeCursor =
+                        mConnection.getTextBeforeCursor(committedWord.length()
+                                + (separator == null ? 0 : separator.length()), 0);
+                final int deletionLength = GestureWordBackspaceHelper.getDeletionLength(
+                        committedWord, separator, textBeforeCursor);
+                if (deletionLength > 0) {
+                    mConnection.deleteTextBeforeCursor(deletionLength);
+                    mLastCommittedGestureWord = null;
+                    mLastGestureSeparator = null;
+                    mLastComposedWord.deactivate();
+                    StatsUtils.onBackspaceWordDelete(committedWord.length());
+                    inputTransaction.setRequiresUpdateSuggestions();
+                    return;
+                }
+                mLastCommittedGestureWord = null;
+                mLastGestureSeparator = null;
+            }
             // IVOL: like Yandex - the first backspace right after an auto-correction brings back
             // the word exactly as it was typed (and removes the auto-inserted space).
             if (mLastComposedWord.canRevertCommit()) {
@@ -1189,6 +1269,80 @@ public final class InputLogic {
                         false /* forStartInput */, currentKeyboardScriptId);
             }
         }
+    }
+
+    /**
+     * IVOL: removes one word for a repeated (held) Delete key press.
+     *
+     * The key repeat timer fires every {@code config_key_repeat_interval} (50 ms), and deleting a
+     * word that often would empty the field before the finger is lifted, so repeats closer than
+     * {@link #WORD_DELETE_INTERVAL_MS} are swallowed on purpose. The first press still deletes a
+     * single character: holding the key is what switches the key to word granularity.
+     */
+    private void deleteWordOnKeyRepeat(final InputTransaction inputTransaction) {
+        final long now = SystemClock.uptimeMillis();
+        if (now - mLastWordDeleteTime < WORD_DELETE_INTERVAL_MS) {
+            return;
+        }
+        mLastWordDeleteTime = now;
+        deleteWordOnSwipe(inputTransaction, false /* isSentence */);
+    }
+
+    /**
+     * IVOL: removes a word, or the current sentence, for a directional Delete swipe.
+     *
+     * This holds the composing/selection safeguards shared with held Delete but deliberately has
+     * no repeat throttling: every swipe event is one user gesture and must take effect. Key repeat
+     * applies the throttle in {@link #deleteWordOnKeyRepeat} and then reuses this same path.
+     */
+    private void deleteWordOnSwipe(final InputTransaction inputTransaction,
+            final boolean isSentence) {
+        // A word delete invalidates both compensating affordances: the swiped word that a single
+        // backspace would have removed, and the typed word an autocorrection would revert to.
+        mLastCommittedGestureWord = null;
+        mLastGestureSeparator = null;
+        mLastComposedWord.deactivate();
+
+        if (mWordComposer.isComposingWord()) {
+            final int composingLength = mWordComposer.size();
+            mWordComposer.reset();
+            mConnection.commitText("", 1);
+            if (composingLength > 0) {
+                StatsUtils.onBackspaceWordDelete(composingLength);
+            }
+            inputTransaction.setRequiresUpdateSuggestions();
+            return;
+        }
+
+        if (mConnection.hasSelection()) {
+            final int selectionLength = mConnection.getExpectedSelectionEnd()
+                    - mConnection.getExpectedSelectionStart();
+            if (selectionLength > 0) {
+                final CharSequence selection = mConnection.getSelectedText(0 /* 0 for no styles */);
+                mConnection.setSelection(mConnection.getExpectedSelectionEnd(),
+                        mConnection.getExpectedSelectionEnd());
+                mConnection.deleteTextBeforeCursor(selectionLength);
+                if (!TextUtils.isEmpty(selection)) {
+                    unlearnWord(selection.toString(), inputTransaction.mSettingsValues,
+                            Constants.EVENT_BACKSPACE);
+                }
+                StatsUtils.onBackspaceSelectedText(selectionLength);
+                inputTransaction.setRequiresUpdateSuggestions();
+            }
+            return;
+        }
+
+        final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(
+                isSentence ? MAX_SENTENCE_LOOKBEHIND : MAX_WORD_LOOKBEHIND, 0);
+        final int deletionLength = isSentence
+                ? WordDeleteHelper.getSentenceDeletionLength(textBeforeCursor)
+                : WordDeleteHelper.getWordDeletionLength(textBeforeCursor);
+        if (deletionLength <= 0) {
+            return;
+        }
+        mConnection.deleteTextBeforeCursor(deletionLength);
+        StatsUtils.onBackspaceWordDelete(deletionLength);
+        inputTransaction.setRequiresUpdateSuggestions();
     }
 
     String getWordAtCursor(final SettingsValues settingsValues, final int currentKeyboardScriptId) {
@@ -2040,7 +2194,17 @@ public final class InputLogic {
         }
         mConnection.beginBatchEdit();
         if (SpaceState.PHANTOM == mSpaceState) {
-            insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            if (mGestureAutoSpacePending) {
+                // IVOL: the gesture helper already decided that a separator is needed here.
+                // Do not additionally require the field's auto-space flag.
+                if (settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                        && !mConnection.textBeforeCursorLooksLikeURL()) {
+                    sendKeyCodePoint(settingsValues, Constants.CODE_SPACE);
+                }
+                mGestureAutoSpacePending = false;
+            } else {
+                insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            }
         }
         mWordComposer.setBatchInputWord(batchInputText);
         setComposingTextInternal(batchInputText, 1);
@@ -2201,8 +2365,14 @@ public final class InputLogic {
         // what user typed. Note: currently this is done much later in
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
+        final boolean isGestureCommit = mWordComposer.isBatchMode();
         mLastComposedWord = mWordComposer.commitWord(commitType,
                 chosenWordWithSuggestions, separatorString, ngramContext);
+        if (isGestureCommit) {
+            mLastCommittedGestureWord = chosenWord;
+            mLastGestureSeparator = separatorString;
+            ++mGestureCommitSequence;
+        }
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "

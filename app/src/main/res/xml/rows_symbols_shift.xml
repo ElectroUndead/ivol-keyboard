@@ -70,10 +70,9 @@
         <Key
             latin:keyStyle="spaceKeyStyle"
             latin:keyWidth="33.2%p" />
+        <!-- IVOL: the mic left this row for the top bar, so the freed slot opens emoji. -->
         <Key
-            latin:keySpec="!icon/shortcut_key|!code/key_shortcut"
-            latin:backgroundType="functional"
-            latin:keyActionFlags="noKeyPreview"
+            latin:keyStyle="emojiKeyStyle"
             latin:keyWidth="9.5%p" />
         <Key
             latin:keySpec="."

@@ -195,6 +195,10 @@ public final class Constants {
      */
     // The code to show input method picker.
     public static final int CUSTOM_CODE_SHOW_INPUT_METHOD_PICKER = 1;
+    // IVOL: language-key hold followed by a horizontal swipe, past the same 25% key-width
+    // threshold as the Delete gesture. The codes keep the gesture out of the key-code space.
+    public static final int CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS = 2;
+    public static final int CUSTOM_CODE_LANGUAGE_SWIPE_NEXT = 3;
 
     /**
      * Some common keys code. Must be positive.
@@ -247,6 +251,9 @@ public final class Constants {
     public static final int CODE_ALPHA_FROM_EMOJI = -14;
     // Code value representing the code is not specified.
     public static final int CODE_UNSPECIFIED = -15;
+    // IVOL: directional Delete swipes: remove one word, or the whole current sentence.
+    public static final int CODE_DELETE_WORD_SWIPE = -16;
+    public static final int CODE_DELETE_SENTENCE_SWIPE = -17;
 
     public static boolean isLetterCode(final int code) {
         return code >= CODE_SPACE;
@@ -269,6 +276,8 @@ public final class Constants {
         case CODE_SHIFT_ENTER: return "shiftEnter";
         case CODE_ALPHA_FROM_EMOJI: return "alpha";
         case CODE_UNSPECIFIED: return "unspec";
+        case CODE_DELETE_WORD_SWIPE: return "deleteWordSwipe";
+        case CODE_DELETE_SENTENCE_SWIPE: return "deleteSentenceSwipe";
         case CODE_TAB: return "tab";
         case CODE_ENTER: return "enter";
         case CODE_SPACE: return "space";

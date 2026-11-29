@@ -53,7 +53,7 @@ object IvolUpdater {
 
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val RETRY_AFTER_ERROR_MS = 2L * 60 * 60 * 1000
-    const val ACTION_INSTALL_STATUS = "pro.ivol.keyboard.UPDATE_INSTALL_STATUS"
+    const val ACTION_INSTALL_STATUS = "${BuildConfig.APPLICATION_ID}.UPDATE_INSTALL_STATUS"
     private const val EXTRA_VERSION = "version"
 
     private val exec = Executors.newSingleThreadExecutor()

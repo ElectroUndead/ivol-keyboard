@@ -52,6 +52,9 @@ public final class LastComposedWord {
     public final String mSeparatorString;
     public final NgramContext mNgramContext;
     public final int mCapitalizedMode;
+    // IVOL: a word committed from a swipe gesture. The first backspace after it must
+    // delete the whole word (Yandex/Gboard behavior) instead of only one character.
+    public final boolean mIsGesture;
     public final InputPointers mInputPointers =
             new InputPointers(DecoderSpecificConstants.DICTIONARY_MAX_WORD_LENGTH);
 
@@ -59,14 +62,15 @@ public final class LastComposedWord {
 
     public static final LastComposedWord NOT_A_COMPOSED_WORD =
             new LastComposedWord(new ArrayList<Event>(), null, "", "",
-            NOT_A_SEPARATOR, null, WordComposer.CAPS_MODE_OFF);
+            NOT_A_SEPARATOR, null, WordComposer.CAPS_MODE_OFF, false /* isGesture */);
 
     // Warning: this is using the passed objects as is and fully expects them to be
     // immutable. Do not fiddle with their contents after you passed them to this constructor.
     public LastComposedWord(final ArrayList<Event> events,
             final InputPointers inputPointers, final String typedWord,
             final CharSequence committedWord, final String separatorString,
-            final NgramContext ngramContext, final int capitalizedMode) {
+            final NgramContext ngramContext, final int capitalizedMode,
+            final boolean isGesture) {
         if (inputPointers != null) {
             mInputPointers.copy(inputPointers);
         }
@@ -77,6 +81,7 @@ public final class LastComposedWord {
         mActive = true;
         mNgramContext = ngramContext;
         mCapitalizedMode = capitalizedMode;
+        mIsGesture = isGesture;
     }
 
     public void deactivate() {
@@ -84,7 +89,12 @@ public final class LastComposedWord {
     }
 
     public boolean canRevertCommit() {
-        return mActive && !TextUtils.isEmpty(mCommittedWord) && !didCommitTypedWord();
+        return mActive && !TextUtils.isEmpty(mCommittedWord) && !didCommitTypedWord()
+                && !mIsGesture;
+    }
+
+    public boolean canDeleteWholeGestureWord() {
+        return mActive && mIsGesture && !TextUtils.isEmpty(mCommittedWord);
     }
 
     private boolean didCommitTypedWord() {

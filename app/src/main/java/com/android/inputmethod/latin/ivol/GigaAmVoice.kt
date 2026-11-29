@@ -151,6 +151,9 @@ object GigaAmVoice {
     /** Redraw callback (space bar), always invoked on the main thread. */
     @JvmStatic var onChanged: Runnable? = null
 
+    /** Top-bar mic button callback (icon / colour), always invoked on the main thread. */
+    @JvmStatic var toolbarListener: Runnable? = null
+
     private var ime: LatinIME? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "GigaAmWorker") }
@@ -693,7 +696,7 @@ object GigaAmVoice {
     }
 
     private fun notifyChanged() {
-        main.post { onChanged?.run(); settingsListener?.run() }
+        main.post { onChanged?.run(); toolbarListener?.run(); settingsListener?.run() }
     }
 
     private fun toast(ctx: Context, text: String) {

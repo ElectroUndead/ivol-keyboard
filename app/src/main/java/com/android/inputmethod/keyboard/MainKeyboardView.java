@@ -809,8 +809,90 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
     }
 
+    // IVOL: swipe on the space bar = switch language (left = previous, right = next).
+    public static final class IvolSpaceSwipeState {
+        public int pointerId = -1;
+        public float downX;
+        public boolean swiped;
+        public int pendingDirection;
+
+        public static float threshold(final float spaceWidth, final float density) {
+            return Math.max(spaceWidth / 5f, 32f * density);
+        }
+
+        public boolean onEvent(final int action, final int id, final float actionX,
+                final boolean onSpace, final boolean hasMovePos, final float moveX,
+                final float spaceWidth, final float density) {
+            pendingDirection = 0;
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (pointerId < 0 && onSpace) {
+                    pointerId = id;
+                    downX = actionX;
+                    swiped = false;
+                }
+                return false;
+            }
+            if (pointerId < 0) {
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (!hasMovePos) return false;
+                if (swiped) return true;
+                final float dx = moveX - downX;
+                if (Math.abs(dx) >= threshold(spaceWidth, density)) {
+                    swiped = true;
+                    pendingDirection = dx > 0 ? 1 : -1;
+                    return true;
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_CANCEL
+                    || ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                            && id == pointerId)) {
+                final boolean swallow = swiped;
+                pointerId = -1;
+                swiped = false;
+                return swallow;
+            }
+            return swiped && id == pointerId;
+        }
+    }
+
+    private final IvolSpaceSwipeState mIvolSpaceSwipe = new IvolSpaceSwipeState();
+
+    /** Returns true if the event belongs to a finished space swipe and must be swallowed. */
+    private boolean handleIvolSpaceSwipe(final MotionEvent event) {
+        final int action = event.getActionMasked();
+        final int index = event.getActionIndex();
+        final int id = event.getPointerId(index);
+        final boolean onSpace = (action == MotionEvent.ACTION_DOWN
+                || action == MotionEvent.ACTION_POINTER_DOWN)
+                && mSpaceKey != null && !isShowingMoreKeysPanel()
+                && isOnIvolSpace((int)event.getX(index), (int)event.getY(index));
+        final int pi = mIvolSpaceSwipe.pointerId >= 0
+                ? event.findPointerIndex(mIvolSpaceSwipe.pointerId) : -1;
+        final boolean hasMovePos = pi >= 0;
+        final float moveX = hasMovePos ? event.getX(pi) : 0f;
+        final float spaceWidth = mSpaceKey != null ? mSpaceKey.getWidth() : 0f;
+        final boolean swallow = mIvolSpaceSwipe.onEvent(
+                action, id, event.getX(index), onSpace, hasMovePos, moveX,
+                spaceWidth, getResources().getDisplayMetrics().density);
+        if (mIvolSpaceSwipe.pendingDirection != 0) {
+            // Drop the pressed space so nothing is typed on finger-up.
+            cancelAllOngoingEvents();
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            final com.android.inputmethod.latin.LatinIME ime =
+                    com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
+            if (ime != null) ime.ivolSwitchSubtype(mIvolSpaceSwipe.pendingDirection);
+        }
+        return swallow;
+    }
+
     public boolean processMotionEvent(final MotionEvent event) {
         if (handleIvolVoiceTouch(event)) {
+            return true;
+        }
+        if (handleIvolSpaceSwipe(event)) {
             return true;
         }
         final int index = event.getActionIndex();
