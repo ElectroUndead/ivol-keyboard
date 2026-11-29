@@ -1610,6 +1610,15 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     // IVOL: the globe key cycles through the languages switched on in IVOL settings
     // (ivol/IvolLanguages.kt, default RU + EN), regardless of the system subtype settings.
     public void switchToNextSubtype() {
+        ivolSwitchSubtype(1);
+    }
+
+    static int ivolNextSubtypeIndex(final int currentIndex, final int step, final int count) {
+        return ((currentIndex + step) % count + count) % count;
+    }
+
+    /** IVOL: step through the enabled languages: +1 = next (globe, swipe right), -1 = previous. */
+    public void ivolSwitchSubtype(final int step) {
         final IBinder token = getWindow().getWindow().getAttributes().token;
         final android.view.inputmethod.InputMethodInfo imi = mRichImm.getInputMethodInfoOfThisIme();
         final InputMethodSubtype current = mRichImm.getInputMethodManager()
@@ -1623,7 +1632,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         final int count = ours.size();
         if (count < 2) return;
         final int index = Math.max(0, ours.indexOf(current));
-        mRichImm.setInputMethodAndSubtype(token, ours.get((index + 1) % count));
+        mRichImm.setInputMethodAndSubtype(token, ours.get(ivolNextSubtypeIndex(index, step, count)));
     }
 
     // TODO: Instead of checking for alphabetic keyboard here, separate keycodes for
