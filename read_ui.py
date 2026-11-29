@@ -1,7 +1,8 @@
-import pathlib, re
-s = pathlib.Path('window.xml').read_bytes().decode('utf-8')
-texts = re.findall(r'text="([^"]+)"', s)
-name = next((t for t in texts if t.endswith(', Name')), '')
-print('NAME_CODEPOINTS:', [hex(ord(c)) for c in name])
-for w in ['Привет', 'привет', 'Hello', 'Worthing', 'мир', 'Мир']:
-    print('CONTAINS', w.encode('ascii', 'backslashreplace').decode(), w in name)
+import pathlib, re, sys
+p = sys.argv[1] if len(sys.argv) > 1 else 'window.xml'
+s = pathlib.Path(p).read_bytes().decode('utf-8')
+texts = [t for t in re.findall(r'text="([^"]*)"', s) if t]
+print('FILE:', p)
+print('TEXTS:', [t.encode('ascii', 'backslashreplace').decode() for t in texts])
+name = next((t for t in texts if t.endswith(', Name')), texts[0] if texts else '')
+print('FIELD_CODEPOINTS:', [hex(ord(c)) for c in name])

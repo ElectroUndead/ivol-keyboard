@@ -4,11 +4,14 @@ param(
     [ValidateSet('perfect', 'curved')][string]$Style = 'curved',
     [string]$Screenshot = '',
     [int]$HoldMs = 0,
+    [string]$Device = '127.0.0.1:16384',
+    [ValidateSet('emulator', 'redmi')][string]$Profile = 'emulator',
+    [int]$Step = 22,
     [switch]$PrintCommand
 )
 
 $adb = 'C:\Users\ElectroUndead\AppData\Local\Android\Sdk\platform-tools\adb.exe'
-$device = '127.0.0.1:16384'
+$device = $Device
 
 # Key centers read from the 1080x2400 emulator screenshot of the rebuilt IME.
 $en = @{
@@ -35,7 +38,23 @@ $ru = @{
     'ё' = @(49,2100); 'ъ' = @(1021,2225);
     ' ' = @(514,2340); '.' = @(842,2340); ',' = @(291,2340)
 }
-$keys = if ($Layout -eq 'ru') { $ru } else { $en }
+$sourceKeys = if ($Layout -eq 'ru') { $ru } else { $en }
+$rowY = if ($Profile -eq 'redmi') {
+    @{ r1 = 1732; r2 = 1857; r3 = 1981; bottom = 2107 }
+} else {
+    @{ r1 = 1975; r2 = 2100; r3 = 2225; bottom = 2340 }
+}
+$keys = @{}
+foreach ($name in $sourceKeys.Keys) {
+    $x = [int]$sourceKeys[$name][0]
+    $y = [int]$sourceKeys[$name][1]
+    $mappedY = if ($y -eq 1975) { $rowY.r1 }
+              elseif ($y -eq 2100) { $rowY.r2 }
+              elseif ($y -eq 2225) { $rowY.r3 }
+              elseif ($y -eq 2340) { $rowY.bottom }
+              else { $y }
+    $keys[$name] = @($x, $mappedY)
+}
 
 $stops = @()
 $lastChar = ''
@@ -55,7 +74,7 @@ for ($i = 0; $i -lt $stops.Count - 1; $i++) {
     $a = $stops[$i]; $b = $stops[$i + 1]
     $dx = [double]($b[0] - $a[0]); $dy = [double]($b[1] - $a[1])
     $dist = [math]::Sqrt($dx * $dx + $dy * $dy)
-    $steps = [math]::Max(2, [int][math]::Ceiling($dist / 22))
+    $steps = [math]::Max(2, [int][math]::Ceiling($dist / $Step))
     $bow = 0.0
     if ($Style -eq 'curved' -and $i -gt 0 -and $i -lt $stops.Count - 2) { $bow = 12.0 }
     for ($s = 0; $s -lt $steps; $s++) {
@@ -67,9 +86,13 @@ for ($i = 0; $i -lt $stops.Count - 1; $i++) {
 }
 $points += ,@($stops[$stops.Count - 1][0], $stops[$stops.Count - 1][1])
 
-$cmd = "input motionevent DOWN $($points[0][0]) $($points[0][1])"
-foreach ($p in $points[1..($points.Count - 1)]) { $cmd += "; input motionevent MOVE $($p[0]) $($p[1])" }
-$upCmd = "input motionevent UP $($points[-1][0]) $($points[-1][1])"
+$motion = 'motionevent'
+# A single `adb shell` call with no delay coalesces touch events on MIUI; add a small
+# sleep between moves so the gesture sampler sees a real stroke.
+$delay = if ($Profile -eq 'redmi') { 'sleep 0.02; ' } else { '' }
+$cmd = "input $motion DOWN $($points[0][0]) $($points[0][1])"
+foreach ($p in $points[1..($points.Count - 1)]) { $cmd += "; $delay input $motion MOVE $($p[0]) $($p[1])" }
+$upCmd = "input $motion UP $($points[-1][0]) $($points[-1][1])"
 if ($PrintCommand) { Write-Output "$cmd; $upCmd" }
 if ($HoldMs -gt 0) {
     & $adb -s $device shell $cmd
