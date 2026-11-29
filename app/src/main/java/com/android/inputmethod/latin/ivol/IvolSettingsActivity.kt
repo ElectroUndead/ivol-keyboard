@@ -241,6 +241,23 @@ class IvolSettingsActivity : Activity() {
         look.addView(slider("Скругление углов", IvolPrefs.KEY_CORNER, 0, 16,
             p.getInt(IvolPrefs.KEY_CORNER, IvolPrefs.CORNER_DEFAULT), IvolPrefs.CORNER_DEFAULT) { "$it dp" })
 
+        // Permanent number row above the letters (off by default).
+        look.addView(cardOf(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@IvolSettingsActivity).apply {
+                setText("Ряд цифр")
+                setTextColor(cText)
+                textSize = 16f
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Switch(this@IvolSettingsActivity).apply {
+                isChecked = p.getBoolean(IvolPrefs.KEY_NUMBER_ROW, false)
+                setOnCheckedChangeListener { _, on ->
+                    p.edit().putBoolean(IvolPrefs.KEY_NUMBER_ROW, on).apply()
+                }
+            })
+        }))
+
         // Vibration: AOSP preference, read by SettingsValues.
         val dprefs = PreferenceManager.getDefaultSharedPreferences(this)
         look.addView(cardOf(LinearLayout(this).apply {

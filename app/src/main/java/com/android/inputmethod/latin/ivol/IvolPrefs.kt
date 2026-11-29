@@ -17,6 +17,7 @@ object IvolPrefs {
     const val KEY_WIDTH = "key_width"
     const val KEY_CORNER = "corner_dp"
     const val KEY_VIBRO = "vibro_strength"
+    const val KEY_NUMBER_ROW = "number_row"
     const val VIBRO_DEFAULT = 30   // 1..100
     const val AOSP_VIBRATE = "vibrate_on"
 
@@ -31,6 +32,9 @@ object IvolPrefs {
     @JvmStatic var cornerDp = CORNER_DEFAULT
         private set
     @JvmStatic var vibroStrength = VIBRO_DEFAULT
+        private set
+    /** Permanent 1..0 row above the letters (off by default). */
+    @JvmStatic var numberRow = false
         private set
 
     /** Vibration length for the current strength: ~4 ms (barely) .. ~30 ms (strong). */
@@ -82,6 +86,7 @@ object IvolPrefs {
         widthValue = p.getInt(KEY_WIDTH, WIDTH_DEFAULT).coerceIn(0, 100)
         cornerDp = p.getInt(KEY_CORNER, CORNER_DEFAULT).coerceIn(0, 16)
         vibroStrength = p.getInt(KEY_VIBRO, VIBRO_DEFAULT).coerceIn(1, 100)
+        numberRow = p.getBoolean(KEY_NUMBER_ROW, false)
     }
 
     @JvmStatic fun heightScale(): Float = heightPercent / 100f

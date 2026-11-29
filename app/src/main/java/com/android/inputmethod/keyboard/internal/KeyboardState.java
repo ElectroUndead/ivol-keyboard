@@ -655,12 +655,8 @@ public final class KeyboardState {
             }
             break;
         case SWITCH_STATE_SYMBOL:
-            // Switch back to alpha keyboard mode if user types one or more non-space/enter
-            // characters followed by a space/enter.
-            if (isSpaceOrEnter(code)) {
-                toggleAlphabetAndSymbols(autoCapsFlags, recapitalizeMode);
-                mPrevSymbolsKeyboardWasShifted = false;
-            }
+            // IVOL: like Yandex - the symbols keyboard stays until the user taps "ABC"
+            // (AOSP switched back to letters after a space / enter).
             break;
         }
 

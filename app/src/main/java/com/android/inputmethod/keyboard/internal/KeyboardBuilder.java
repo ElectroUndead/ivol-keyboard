@@ -226,6 +226,7 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
                 if (TAG_KEYBOARD.equals(tag)) {
                     parseKeyboardAttributes(parser);
                     startKeyboard();
+                    ivolAddNumberRow();
                     parseKeyboardContent(parser, false);
                     return;
                 }
@@ -831,6 +832,35 @@ public class KeyboardBuilder<KP extends KeyboardParams> {
     private void startKeyboard() {
         mCurrentY += mParams.mTopPadding;
         mTopEdge = true;
+    }
+
+    /**
+     * IVOL: optional permanent number row (1..0) above the letters. Only on the main alphabet
+     * keyboards (not on popups / suggestion panels); the keyboard grows by one shorter row.
+     */
+    private void ivolAddNumberRow() {
+        if (getClass() != KeyboardBuilder.class) return;
+        if (!com.android.inputmethod.latin.ivol.IvolPrefs.getNumberRow()) return;
+        if (!mParams.mId.isAlphabetKeyboard()) return;
+        final int rowHeight = (int)(mParams.mDefaultRowHeight * 0.8f);
+        final float keyWidth = (float)mParams.mBaseWidth / 10;
+        float x = mParams.mLeftPadding;
+        Key last = null;
+        for (int i = 0; i < 10; i++) {
+            final char c = (char)('0' + (i + 1) % 10);
+            final Key key = new Key(String.valueOf(c), KeyboardIconsSet.ICON_UNDEFINED, c,
+                    null /* outputText */, null /* hintLabel */, 0 /* labelFlags */,
+                    Key.BACKGROUND_TYPE_NORMAL, (int)x, mCurrentY, (int)keyWidth, rowHeight,
+                    mParams.mHorizontalGap, mParams.mVerticalGap);
+            mParams.onAddKey(key);
+            if (i == 0) key.markAsLeftEdge(mParams);
+            key.markAsTopEdge(mParams);
+            last = key;
+            x += keyWidth;
+        }
+        if (last != null) last.markAsRightEdge(mParams);
+        mCurrentY += rowHeight;
+        mTopEdge = false;
     }
 
     private void startRow(final KeyboardRow row) {
