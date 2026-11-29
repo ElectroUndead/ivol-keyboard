@@ -26,6 +26,8 @@ package com.android.inputmethod.latin;
  * together, so the caret lands right after the previous word.
  */
 public final class WordDeleteHelper {
+    private static final int MAX_SENTENCE_LOOKBEHIND = 2048;
+
     private WordDeleteHelper() {
         // This class is not supposed to be instantiated.
     }
@@ -56,5 +58,46 @@ public final class WordDeleteHelper {
             start--;
         }
         return length - start;
+    }
+
+    /**
+     * @param textBeforeCursor the text between the start of the line and the cursor, as read with
+     *     {@code getTextBeforeCursor}.
+     * @return the number of characters (UTF-16 units) to delete before the cursor to remove the
+     *     current sentence. The scan starts just after the previous '.', '!', '?' or line break,
+     *     so the separator whitespace after that boundary is removed too. Trailing whitespace,
+     *     closing quotes and brackets, and the current sentence's own terminator at the cursor are
+     *     decorations rather than boundaries and are skipped first. Only the last 2048 characters
+     *     are scanned; if no boundary is found, the word deletion length is used as the fallback.
+     */
+    public static int getSentenceDeletionLength(final CharSequence textBeforeCursor) {
+        if (textBeforeCursor == null || textBeforeCursor.length() == 0) {
+            return 0;
+        }
+        final int length = textBeforeCursor.length();
+        int contentEnd = length;
+        while (contentEnd > 0 && isSentenceDecoration(textBeforeCursor.charAt(contentEnd - 1))) {
+            contentEnd--;
+        }
+        final int scanStart = Math.max(0, length - MAX_SENTENCE_LOOKBEHIND);
+        for (int i = contentEnd - 1; i >= scanStart; i--) {
+            if (isSentenceTerminator(textBeforeCursor.charAt(i))) {
+                return length - i - 1;
+            }
+        }
+        return getWordDeletionLength(textBeforeCursor);
+    }
+
+    private static boolean isSentenceDecoration(final char c) {
+        return isSentenceTerminator(c) || isClosingQuoteOrBracket(c) || Character.isWhitespace(c);
+    }
+
+    private static boolean isSentenceTerminator(final char c) {
+        return c == '.' || c == '!' || c == '?' || c == '\n' || c == '\r';
+    }
+
+    private static boolean isClosingQuoteOrBracket(final char c) {
+        return c == '"' || c == '\'' || c == ')' || c == ']' || c == '}'
+                || c == '\u00bb' || c == '\u203a';
     }
 }

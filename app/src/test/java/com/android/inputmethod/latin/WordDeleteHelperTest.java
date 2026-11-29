@@ -61,4 +61,92 @@ public class WordDeleteHelperTest {
         assertEquals(1, WordDeleteHelper.getWordDeletionLength("   "));
         assertEquals(1, WordDeleteHelper.getWordDeletionLength("\n\n"));
     }
+
+    @Test
+    public void englishSentenceDeletesFromAfterPreviousBoundary() {
+        final String before = "Hello world. How are you?";
+        final int deleted = WordDeleteHelper.getSentenceDeletionLength(before);
+        assertEquals(13, deleted);
+        assertEquals(" How are you?", before.substring(before.length() - deleted));
+    }
+
+    @Test
+    public void russianSentenceDeletesFromAfterPreviousBoundary() {
+        final String before = "Привет мир. Как дела?";
+        final int deleted = WordDeleteHelper.getSentenceDeletionLength(before);
+        assertEquals(10, deleted);
+        assertEquals(" Как дела?", before.substring(before.length() - deleted));
+    }
+
+    @Test
+    public void dotExclamationAndQuestionMarkAreBoundaries() {
+        assertSentence("Hello. World!", " World!");
+        assertSentence("Hello! World?", " World?");
+        assertSentence("Hello? World.", " World.");
+    }
+
+    @Test
+    public void newlineIsABoundaryAndATrailingNewlineIsDecorated() {
+        assertSentence("Hello.\nWorld", "World");
+        assertSentence("Hello.\nWorld\n", "World\n");
+    }
+
+    @Test
+    public void closingQuotesAndBracketsAreSkippedAtTheCursor() {
+        assertSentence("Hello. \"World\"", " \"World\"");
+        assertSentence("Hello. (World)", " (World)");
+        assertSentence("Hello. [World]", " [World]");
+        assertSentence("Hello. {World}", " {World}");
+        assertSentence("Привет. «Мир»", " «Мир»");
+    }
+
+    @Test
+    public void emptyAndNullNeedNoDeletion() {
+        assertEquals(0, WordDeleteHelper.getSentenceDeletionLength(""));
+        assertEquals(0, WordDeleteHelper.getSentenceDeletionLength(null));
+    }
+
+    @Test
+    public void whitespaceOnlyFallsBackToOneCharacter() {
+        assertEquals(1, WordDeleteHelper.getSentenceDeletionLength("   "));
+        assertEquals(1, WordDeleteHelper.getSentenceDeletionLength("\n\n"));
+    }
+
+    @Test
+    public void cursorAtSentenceEndDeletesTheWholeCurrentSentence() {
+        assertSentence("First sentence. Second sentence.", " Second sentence.");
+    }
+
+    @Test
+    public void boundaryAtLookbehindEdgeIsFound() {
+        final String before = "X." + repeat('a', 2045) + " Y";
+        assertEquals(2047, WordDeleteHelper.getSentenceDeletionLength(before));
+        assertSentence(before, repeat('a', 2045) + " Y");
+    }
+
+    @Test
+    public void boundaryBeyondLookbehindFallsBackToWordDeletion() {
+        final String before = "X." + repeat('a', 2046) + " Y";
+        assertEquals(WordDeleteHelper.getWordDeletionLength(before),
+                WordDeleteHelper.getSentenceDeletionLength(before));
+    }
+
+    @Test
+    public void noBoundaryFallsBackToWordDeletion() {
+        assertEquals(5, WordDeleteHelper.getSentenceDeletionLength("Hello world"));
+    }
+
+    private static void assertSentence(final String before, final String expectedDeletedSuffix) {
+        final int deleted = WordDeleteHelper.getSentenceDeletionLength(before);
+        assertEquals(expectedDeletedSuffix.length(), deleted);
+        assertEquals(expectedDeletedSuffix, before.substring(before.length() - deleted));
+    }
+
+    private static String repeat(final char c, final int count) {
+        final StringBuilder sb = new StringBuilder(count);
+        for (int i = 0; i < count; i++) {
+            sb.append(c);
+        }
+        return sb.toString();
+    }
 }
