@@ -46,25 +46,25 @@
 - Consumes: commit `804f32a67ec337d5467568dfba6f67bab3068741`.
 - Produces: `MainKeyboardView.IvolSpaceSwipeState`, `handleIvolSpaceSwipe`, `LatinIME.ivolSwitchSubtype(int step)`, static `LatinIME.ivolNextSubtypeIndex(int currentIndex, int step, int count)`.
 
-- [ ] **Step 1: Add the six ported unit tests first**
+- [x] **Step 1: Add the six ported unit tests first**
 
 Create `SpaceSwipeTest.java` from commit `804f32a`: tap below threshold, right swipe one-shot/swallow, left swipe, density threshold, non-space/other-pointer handling, and subtype wrap both directions.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `.\gradlew.bat testDebugUnitTest --tests com.android.inputmethod.latin.SpaceSwipeTest -q`
 Expected: compilation or assertion failure because the space-swipe state and directional subtype API do not exist.
 
-- [ ] **Step 3: Port the minimal production change**
+- [x] **Step 3: Port the minimal production change**
 
 Apply the `MainKeyboardView.java` and `LatinIME.java` portions of `804f32a`. Do not reapply Gradle hunks already present. Keep voice handling before space swipe and PointerTracker after it.
 
-- [ ] **Step 4: Verify GREEN and the JVM suite**
+- [x] **Step 4: Verify GREEN and the JVM suite**
 
 Run: `.\gradlew.bat testDebugUnitTest -q`
 Expected: all tests pass, including six `SpaceSwipeTest` cases.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 Commit the spec, plan, two production files, and `SpaceSwipeTest.java` with message `feat: port space-bar language swipe`.
 

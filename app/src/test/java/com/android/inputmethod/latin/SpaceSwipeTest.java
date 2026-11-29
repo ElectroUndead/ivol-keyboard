@@ -96,6 +96,26 @@ public class SpaceSwipeTest {
     }
 
     @Test
+    public void primaryFingerUpDoesNotDisarmSecondarySpaceSwipe() {
+        final IvolSpaceSwipeState state = new IvolSpaceSwipeState();
+        assertFalse(state.onEvent(MotionEvent.ACTION_DOWN, 0, 50f, false, false, 0f, SPACE_WIDTH, DENSITY));
+        assertFalse(state.onEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 200f, true, false, 0f, SPACE_WIDTH, DENSITY));
+        assertEquals(1, state.pointerId);
+
+        // The primary finger lifts first; the armed space pointer must stay armed.
+        assertFalse(state.onEvent(MotionEvent.ACTION_UP, 0, 50f, false, false, 0f, SPACE_WIDTH, DENSITY));
+        assertEquals(1, state.pointerId);
+        assertFalse(state.swiped);
+
+        assertTrue(state.onEvent(MotionEvent.ACTION_MOVE, 1, 290f, false, true, 290f, SPACE_WIDTH, DENSITY));
+        assertEquals(1, state.pendingDirection);
+        assertTrue(state.onEvent(MotionEvent.ACTION_MOVE, 1, 320f, false, true, 320f, SPACE_WIDTH, DENSITY));
+        assertEquals(0, state.pendingDirection);
+        assertTrue(state.onEvent(MotionEvent.ACTION_UP, 1, 320f, false, false, 0f, SPACE_WIDTH, DENSITY));
+        assertEquals(-1, state.pointerId);
+    }
+
+    @Test
     public void subtypeIndexWrapsInBothDirections() {
         assertEquals(1, LatinIME.ivolNextSubtypeIndex(0, 1, 2));
         assertEquals(0, LatinIME.ivolNextSubtypeIndex(1, 1, 2));

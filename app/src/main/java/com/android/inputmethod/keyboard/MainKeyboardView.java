@@ -846,8 +846,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 }
                 return false;
             }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                    || (action == MotionEvent.ACTION_POINTER_UP && id == pointerId)) {
+            if (action == MotionEvent.ACTION_CANCEL
+                    || ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                            && id == pointerId)) {
                 final boolean swallow = swiped;
                 pointerId = -1;
                 swiped = false;
