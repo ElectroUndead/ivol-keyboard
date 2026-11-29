@@ -399,6 +399,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
         mIvolMicKey = keyboard.getKey(Constants.CODE_SHORTCUT);
         com.android.inputmethod.latin.ivol.GigaAmVoice.setOnChanged(() -> {
+            ivolPushLevel();
             if (mSpaceKey != null) {
                 invalidateKey(mSpaceKey);
             }
@@ -910,6 +911,10 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         final int code = key.getCode();
         if (code == Constants.CODE_SHORTCUT) {
+            if (com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession()) {
+                drawIvolStopKey(key, canvas);
+                return;
+            }
             drawIvolMicPulse(key, canvas);
         }
         super.onDrawKeyTopVisuals(key, canvas, paint, params);
@@ -955,6 +960,87 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         return "";
     }
 
+    // IVOL: voice state is shown with pictures only (no words on the keys).
+    private final float[] mIvolWave = new float[40];
+    private int mIvolWavePos;
+
+    private void ivolPushLevel() {
+        final com.android.inputmethod.latin.ivol.GigaAmVoice.State st =
+                com.android.inputmethod.latin.ivol.GigaAmVoice.getState();
+        if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.RECORDING) {
+            mIvolWave[mIvolWavePos % mIvolWave.length] =
+                    com.android.inputmethod.latin.ivol.GigaAmVoice.getLevel();
+            mIvolWavePos++;
+        } else if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.IDLE) {
+            java.util.Arrays.fill(mIvolWave, 0f);
+            mIvolWavePos = 0;
+        }
+    }
+
+    /** Tap-to-talk: mic key = accent circle (breathing with the voice) + stop square. */
+    private void drawIvolStopKey(final Key key, final Canvas canvas) {
+        final float cx = key.getWidth() / 2f;
+        final float cy = key.getHeight() / 2f;
+        final float maxR = Math.min(key.getWidth(), key.getHeight()) / 2f - 2;
+        final float level = com.android.inputmethod.latin.ivol.GigaAmVoice.getLevel();
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(getContext().getColor(R.color.ivol_t_accent));
+        p.setAlpha(80);
+        canvas.drawCircle(cx, cy, maxR * (0.8f + 0.2f * level), p);
+        p.setAlpha(255);
+        canvas.drawCircle(cx, cy, maxR * 0.72f, p);
+        p.setColor(getContext().getColor(R.color.ivol_t_on_accent));
+        final float half = maxR * 0.24f;
+        final float r = half * 0.3f;
+        canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, p);
+    }
+
+    /** Space bar while voice is busy: live waveform / running dots / download line. */
+    private void drawIvolVoiceOnSpace(final Key key, final Canvas canvas) {
+        final com.android.inputmethod.latin.ivol.GigaAmVoice.State st =
+                com.android.inputmethod.latin.ivol.GigaAmVoice.getState();
+        final float w = key.getWidth();
+        final float h = key.getHeight();
+        final float density = getResources().getDisplayMetrics().density;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(getContext().getColor(R.color.ivol_t_accent));
+        if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.RECORDING) {
+            final int n = mIvolWave.length;
+            final float total = w * 0.72f;
+            final float step = total / n;
+            final float barW = Math.max(density * 2f, step * 0.55f);
+            final float x0 = (w - total) / 2f;
+            for (int i = 0; i < n; i++) {
+                // oldest on the left, newest on the right
+                final float v = mIvolWave[(mIvolWavePos + i) % n];
+                final float bh = Math.max(density * 3f, h * 0.62f * v);
+                final float x = x0 + i * step + (step - barW) / 2f;
+                canvas.drawRoundRect(x, (h - bh) / 2f, x + barW, (h + bh) / 2f,
+                        barW / 2f, barW / 2f, p);
+            }
+        } else if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.TRANSCRIBING) {
+            final int phase = (int) ((android.os.SystemClock.uptimeMillis() / 220) % 3);
+            final float r = density * 3.5f;
+            final float gap = r * 3.6f;
+            for (int i = 0; i < 3; i++) {
+                p.setAlpha(i == phase ? 255 : 90);
+                canvas.drawCircle(w / 2f + (i - 1) * gap, h / 2f, r, p);
+            }
+            postDelayed(() -> invalidateKey(key), 110);
+        } else if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.DOWNLOADING) {
+            final float lw = w * 0.6f;
+            final float th = density * 4f;
+            final float x0 = (w - lw) / 2f;
+            final float y0 = (h - th) / 2f;
+            p.setAlpha(70);
+            canvas.drawRoundRect(x0, y0, x0 + lw, y0 + th, th / 2f, th / 2f, p);
+            p.setAlpha(255);
+            final float f = Math.max(0f, Math.min(1f,
+                    com.android.inputmethod.latin.ivol.GigaAmVoice.getDownloadProgress() / 100f));
+            canvas.drawRoundRect(x0, y0, x0 + lw * f, y0 + th, th / 2f, th / 2f, p);
+        }
+    }
+
     /** IVOL: pulsing circle on the mic key while recording; radius follows the voice level. */
     private void drawIvolMicPulse(final Key key, final Canvas canvas) {
         if (com.android.inputmethod.latin.ivol.GigaAmVoice.getState()
@@ -983,9 +1069,13 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         paint.setTextAlign(Align.CENTER);
         paint.setTypeface(Typeface.DEFAULT);
         paint.setTextSize(mLanguageOnSpacebarTextSize);
+        if (com.android.inputmethod.latin.ivol.GigaAmVoice.getState()
+                != com.android.inputmethod.latin.ivol.GigaAmVoice.State.IDLE) {
+            drawIvolVoiceOnSpace(key, canvas);
+            return;
+        }
         final String name = keyboard.mId.mSubtype.getMiddleDisplayName();
-        final String voiceLabel = com.android.inputmethod.latin.ivol.GigaAmVoice.spaceLabel();
-        final String language = voiceLabel != null ? voiceLabel : name.isEmpty() ? ""
+        final String language = name.isEmpty() ? ""
                 : "\u2039 " + Character.toUpperCase(name.charAt(0)) + name.substring(1) + " \u203A";
         // Draw language text with shadow
         final float descent = paint.descent();

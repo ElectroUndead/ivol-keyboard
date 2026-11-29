@@ -1,0 +1,15 @@
+# IVOL Keyboard — instructions for AI agents
+
+## UI rule: no words, icons and color only
+
+Ivan (2026-11-29): «Вот когда какие-то такие вещи, там кнопки, ещё что-то, что-то включается-выключается, нужно менять там, не знаю, цвет и иконку. Не нужны никакие русские слова. Вообще отказываться от слов. Всё должно быть интуитивно понятно.»
+
+- Keyboard states (recording, recognizing, downloading, mode on/off, fresh clipboard, selection, etc.) are shown by **icon change + color**, never by text on keys or the space bar.
+- Examples in code: tap-to-talk mic key = accent circle with a stop square; space bar while recording = live waveform, recognizing = three running dots, model download = progress line (`MainKeyboardView.drawIvolVoiceOnSpace` / `drawIvolStopKey`); select-all icon turns into copy icon while text is selected; clipboard icon lights up when a fresh copy exists.
+- Use theme colors `@color/ivol_t_*` (light + dark), accent `ivol_t_accent` / `ivol_t_on_accent` for the "active" state.
+- Text is allowed only where it is real content (suggested words, clipboard items, settings screen labels) — not as status hints on the keyboard.
+
+## Release flow
+
+- Ivan gets new builds only via GitHub releases + in-app updater (`oiv-an/ivol-keyboard`, asset `ivol-keyboard-X.Y.Z.apk`, higher versionCode, shared signing key). No adb debug installs on his phone.
+- Big files (`LatinIME.java`, `MainKeyboardView.java`, `InputAttributes.java`) — edit via scripts, the editor formatter reflows them.

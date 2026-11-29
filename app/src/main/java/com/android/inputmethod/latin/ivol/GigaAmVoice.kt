@@ -145,7 +145,7 @@ object GigaAmVoice {
     /** Mic level 0..1 for the recording animation. */
     @JvmStatic @Volatile var level = 0f
         private set
-    @Volatile var downloadProgress = 0
+    @JvmStatic @Volatile var downloadProgress = 0
         private set
 
     /** Redraw callback (space bar), always invoked on the main thread. */
@@ -248,7 +248,7 @@ object GigaAmVoice {
 
     /** Text shown on the space bar instead of the language name, null = normal label. */
     @JvmStatic fun spaceLabel(): String? = when (state) {
-        State.RECORDING -> if (toggleSession) "Говорите… тап — готово" else "Говорите…"
+        State.RECORDING -> "Говорите…"
         State.TRANSCRIBING -> "Распознаю…"
         State.DOWNLOADING -> engine(downloadingId).title.substringBefore(" (") + " $downloadProgress%"
         State.IDLE -> null
