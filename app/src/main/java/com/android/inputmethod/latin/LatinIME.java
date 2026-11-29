@@ -971,6 +971,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         com.android.inputmethod.latin.ivol.ClipboardHistory.checkFresh();
         // IVOL (experimental): AI suggestions row for the new field.
         com.android.inputmethod.latin.ivol.IvolAiSuggest.onStartInput(this);
+        if (mSuggestionStripView != null && editorInfo != null) {
+            mSuggestionStripView.ivolSetHasSelection(
+                    editorInfo.initialSelStart != editorInfo.initialSelEnd);
+        }
 
         mDictionaryFacilitator.onStartInput();
         // Switch to the null consumer to handle cases leading to early exit below, for which we
@@ -1156,6 +1160,39 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         mInputLogic.mConnection.finishComposingText();
     }
 
+    /** IVOL: top bar "select all": the whole field gets selected (then copy / backspace / type). */
+    public void ivolSelectAll() {
+        ivolCommitTypedForExternalInput();
+        final android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.performContextMenuAction(android.R.id.selectAll);
+    }
+
+    /** IVOL: top bar "copy" (shown while text is selected). */
+    public void ivolCopySelection() {
+        final android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        ic.performContextMenuAction(android.R.id.copy);
+        if (Build.VERSION.SDK_INT < 33) {
+            android.widget.Toast.makeText(this, "Скопировано", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** IVOL: top bar "undo": the editor's own undo (same as Ctrl+Z), one step per tap. */
+    public void ivolUndo() {
+        ivolCommitTypedForExternalInput();
+        final android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        if (!ic.performContextMenuAction(android.R.id.undo)) {
+            final long now = android.os.SystemClock.uptimeMillis();
+            final int meta = android.view.KeyEvent.META_CTRL_ON | android.view.KeyEvent.META_CTRL_LEFT_ON;
+            ic.sendKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_Z, 0, meta));
+            ic.sendKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP,
+                    android.view.KeyEvent.KEYCODE_Z, 0, meta));
+        }
+        setNeutralSuggestionStrip();
+    }
+
     /**
      * IVOL: voice edit through RichInputConnection so LatinIME treats the cursor move as its own
      * (otherwise onUpdateSelection restarts suggestions on the last word and the next commit
@@ -1186,7 +1223,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     @Override
     public void onWindowHidden() {
         super.onWindowHidden();
-        com.android.inputmethod.latin.ivol.GigaAmVoice.cancel();
+        com.android.inputmethod.latin.ivol.GigaAmVoice.onHidden();
         com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
         com.android.inputmethod.latin.ivol.IvolAiSuggest.onHidden();
         // IVOL: save learned words so frequent words survive process kills / reinstalls.
@@ -1230,6 +1267,9 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             final int composingSpanStart, final int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 composingSpanStart, composingSpanEnd);
+        if (mSuggestionStripView != null) {
+            mSuggestionStripView.ivolSetHasSelection(newSelStart != newSelEnd);
+        }
         if (DebugFlags.DEBUG_ENABLED) {
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd
@@ -2156,8 +2196,21 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         if (BuildCompatUtils.EFFECTIVE_SDK_INT > Build.VERSION_CODES.M) {
             // For N and later, IMEs can specify Color.TRANSPARENT to make the navigation bar
             // transparent.  For other colors the system uses the default color.
-            getWindow().getWindow().setNavigationBarColor(
-                    visible ? Color.BLACK : Color.TRANSPARENT);
+            // IVOL: navigation bar in the keyboard background color (light / dark theme).
+            final boolean dark = com.android.inputmethod.latin.ivol.IvolTheme.isDark(
+                    this, getResources().getConfiguration());
+            final android.view.Window w = getWindow().getWindow();
+            w.setNavigationBarColor(visible ? (dark ? 0xFF161C20 : 0xFFEAEEF2) : Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 26) {
+                final View decor = w.getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                if (visible && !dark) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+                decor.setSystemUiVisibility(flags);
+            }
         }
     }
 }

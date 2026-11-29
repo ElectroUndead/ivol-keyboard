@@ -5,7 +5,7 @@
         <inset android:insetLeft="4dp" android:insetRight="4dp"
             android:insetTop="6dp" android:insetBottom="6dp">
             <shape android:shape="rectangle">
-                <solid android:color="#242B30" />
+                <solid android:color="@color/ivol_t_card" />
                 <corners android:radius="10dp" />
             </shape>
         </inset>
@@ -14,7 +14,7 @@
         <inset android:insetLeft="4dp" android:insetRight="4dp"
             android:insetTop="6dp" android:insetBottom="6dp">
             <shape android:shape="rectangle">
-                <solid android:color="#1E252A" />
+                <solid android:color="@color/ivol_t_card_pressed" />
                 <corners android:radius="10dp" />
             </shape>
         </inset>

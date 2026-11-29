@@ -42,20 +42,38 @@ class IvolSettingsActivity : Activity() {
     private var langsBox: LinearLayout? = null
     private var voiceBox: LinearLayout? = null
 
-    private val bg = Color.parseColor("#161C20")
-    private val card = Color.parseColor("#242B30")
-    private val cText = Color.parseColor("#DCE3E9")
-    private val sub = Color.parseColor("#8E979D")
-    private val accent = Color.parseColor("#C1E8FF")
+    // Themed colors (light / dark from IvolTheme, applied in attachBaseContext).
+    private val bg by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_bg) }
+    private val card by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_card) }
+    private val cText by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_text) }
+    private val sub by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_sub) }
+    private val accent by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_accent) }
+    private val onAccent by lazy { getColor(com.android.inputmethod.latin.R.color.ivol_t_on_accent) }
+    private var dark = true
+    private val dialogTheme get() =
+        if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 
     private val seekBars = ArrayList<Pair<SeekBar, () -> Unit>>()
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        dark = IvolTheme.isDark(newBase, newBase.resources.configuration)
+        applyOverrideConfiguration(IvolTheme.overrideConfig(newBase, newBase.resources.configuration))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(if (dark) android.R.style.Theme_DeviceDefault_NoActionBar
+            else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        if (!dark) {
+            var flags = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (android.os.Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = flags
+        }
         IvolPrefs.init(this)
         setContentView(build())
         handleIntent(intent)
@@ -157,6 +175,23 @@ class IvolSettingsActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(16))
         })
+
+        // Theme: always visible at the top (light / dark / as the system).
+        root.addView(cardOf(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@IvolSettingsActivity).apply {
+                setText("Тема")
+                setTextColor(cText)
+                textSize = 16f
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@IvolSettingsActivity).apply {
+                text = IvolTheme.label(this@IvolSettingsActivity) + "  ▾"
+                setTextColor(accent)
+                textSize = 16f
+            })
+            setOnClickListener { pickTheme() }
+        }))
 
         // A newer version is known (or we came from the update icon): updates block goes first, open.
         val updatesFirst = IvolUpdater.availableVersion(this) != null ||
@@ -288,7 +323,7 @@ class IvolSettingsActivity : Activity() {
         }
         reasoningView.setOnClickListener {
             val cur = IvolAiPrefs.REASONING_VALUES.indexOf(IvolAiPrefs.reasoning(this)).coerceAtLeast(0)
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(this, dialogTheme)
                 .setTitle("Уровень размышлений")
                 .setSingleChoiceItems(IvolAiPrefs.REASONING_LABELS, cur) { d, which ->
                     ap.edit().putString(IvolAiPrefs.KEY_REASONING, IvolAiPrefs.REASONING_VALUES[which]).apply()
@@ -393,6 +428,43 @@ class IvolSettingsActivity : Activity() {
 
     private fun buildVoice(root: LinearLayout) {
         val body = section(root, "Голосовой ввод").body
+        val modeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        modeBox.addView(TextView(this).apply {
+            text = "Кнопка микрофона"; setTextColor(cText); textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+        })
+        val modes = listOf(
+            Triple(GigaAmVoice.MODE_HOLD, "Удерживать", "Зажал и говоришь, отпустил — текст готов"),
+            Triple(GigaAmVoice.MODE_TOGGLE, "Нажать и диктовать",
+                "Тап — запись пошла, можно диктовать долго. Ещё тап по микрофону или пробелу — " +
+                    "текст сохранён. Пока идёт запись, остальные клавиши не нажимаются; " +
+                    "длинная диктовка дублируется в историю буфера"),
+        )
+        val cur = if (GigaAmVoice.isToggleMode(this)) GigaAmVoice.MODE_TOGGLE else GigaAmVoice.MODE_HOLD
+        val radios = ArrayList<android.widget.RadioButton>()
+        for ((id, title, hint) in modes) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val radio = android.widget.RadioButton(this).apply {
+                isChecked = id == cur
+                buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+            }
+            radios.add(radio)
+            radio.setOnClickListener {
+                GigaAmVoice.setMode(this@IvolSettingsActivity, id)
+                radios.forEach { r -> r.isChecked = r === radio }
+            }
+            row.addView(radio)
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(TextView(this).apply { text = title; setTextColor(cText); textSize = 16f })
+            texts.addView(TextView(this).apply { text = hint; setTextColor(sub); textSize = 12f })
+            texts.setOnClickListener { radio.performClick() }
+            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            modeBox.addView(row)
+        }
+        body.addView(cardOf(modeBox))
         body.addView(note("Модель распознаёт речь прямо на телефоне. Выбери, какой пользоваться; " +
             "ненужную можно удалить, чтобы не занимала место."))
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -459,7 +531,7 @@ class IvolSettingsActivity : Activity() {
     }
 
     private fun confirmDeleteVoice(e: GigaAmVoice.Engine) {
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, dialogTheme)
             .setTitle("Удалить ${e.title}?")
             .setMessage("Освободится ${GigaAmVoice.mb(GigaAmVoice.usedBytes(this, e))}. " +
                 "Если снова выбрать эту модель, она скачается заново при нажатии на микрофон.")
@@ -532,7 +604,7 @@ class IvolSettingsActivity : Activity() {
                 else -> "  · без подсказок"
             }
         }.toTypedArray()
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, dialogTheme)
             .setTitle("Добавить язык")
             .setItems(labels) { d, which ->
                 IvolLanguages.setEnabled(this, locs[which], true)
@@ -588,6 +660,20 @@ class IvolSettingsActivity : Activity() {
         body.addView(cardOf(box))
     }
 
+    /** Light / dark / system. The keyboard rebuilds live; this screen re-creates itself. */
+    private fun pickTheme() {
+        val cur = IvolTheme.VALUES.indexOf(IvolTheme.mode(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this, dialogTheme)
+            .setTitle("Тема")
+            .setSingleChoiceItems(IvolTheme.LABELS, cur) { d, which ->
+                d.dismiss()
+                if (which == cur) return@setSingleChoiceItems
+                IvolTheme.setMode(this, IvolTheme.VALUES[which])
+                recreate()
+            }
+            .show()
+    }
+
     private fun pickModel(target: EditText) {
         Toast.makeText(this, "Загружаю список моделей…", Toast.LENGTH_SHORT).show()
         Thread {
@@ -597,7 +683,7 @@ class IvolSettingsActivity : Activity() {
                 val models = res.getOrNull()
                 if (models == null) {
                     Toast.makeText(this, "Не удалось получить модели: " +
-                        (res.exceptionOrNull()?.message ?: "ошибка"), Toast.LENGTH_LONG).show()
+                        (res.exceptionOrNull()?.let { IvolAi.friendlyError(it) } ?: "ошибка"), Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 if (models.isEmpty()) {
@@ -606,7 +692,7 @@ class IvolSettingsActivity : Activity() {
                     return@runOnUiThread
                 }
                 val arr = models.toTypedArray()
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                AlertDialog.Builder(this, dialogTheme)
                     .setTitle("Модель")
                     .setSingleChoiceItems(arr, arr.indexOf(target.text.toString().trim())) { d, which ->
                         target.setText(arr[which]) // the watcher saves it
@@ -711,7 +797,7 @@ class IvolSettingsActivity : Activity() {
             text = label
             isAllCaps = false
             textSize = 16f
-            setTextColor(if (primary) Color.parseColor("#161C20") else cText)
+            setTextColor(if (primary) onAccent else cText)
             background = GradientDrawable().apply {
                 setColor(if (primary) accent else card); cornerRadius = dp(12).toFloat()
             }

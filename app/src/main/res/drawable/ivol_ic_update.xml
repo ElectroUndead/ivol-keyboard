@@ -4,8 +4,8 @@
     android:width="22dp" android:height="22dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <path android:pathData="M12,3.5v11M7.5,10.5l4.5,4.5l4.5,-4.5M4.5,16.5v2.5c0,0.8 0.7,1.5 1.5,1.5h12c0.8,0 1.5,-0.7 1.5,-1.5v-2.5"
-        android:fillColor="#00000000" android:strokeColor="#C1E8FF" android:strokeWidth="1.6"
+        android:fillColor="#00000000" android:strokeColor="@color/ivol_t_accent" android:strokeWidth="1.6"
         android:strokeLineCap="round" android:strokeLineJoin="round" />
     <path android:pathData="M19.5,5.5m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"
-        android:fillColor="#5BD27A" />
+        android:fillColor="@color/ivol_t_green" />
 </vector>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IVOL light theme, measured from Yandex Keyboard light theme: light grey-blue background,
+     white letter keys, grey functional keys, blue action key. -->
+<resources>
+    <color name="ivol_t_bg">#EAEEF2</color>
+    <color name="ivol_t_key">#FFFFFF</color>
+    <color name="ivol_t_key_pressed">#D3D9E0</color>
+    <color name="ivol_t_key_functional">#D9DDE2</color>
+    <color name="ivol_t_key_functional_pressed">#BFC5CC</color>
+    <color name="ivol_t_key_shadow">#C2C8CF</color>
+    <color name="ivol_t_key_action">#5064FF</color>
+    <color name="ivol_t_key_action_pressed">#3B4DE0</color>
+    <color name="ivol_t_text">#1E2124</color>
+    <color name="ivol_t_hint">#80868C</color>
+    <color name="ivol_t_sub">#6B737A</color>
+    <color name="ivol_t_space_label">#5F666D</color>
+    <color name="ivol_t_icon">#3C4043</color>
+    <color name="ivol_t_accent">#5064FF</color>
+    <color name="ivol_t_accent_pressed">#3B4DE0</color>
+    <color name="ivol_t_on_accent">#FFFFFF</color>
+    <color name="ivol_t_popup_bg">#FFFFFF</color>
+    <color name="ivol_t_popup_selected">#DDE3EA</color>
+    <color name="ivol_t_preview_bg">#FFFFFF</color>
+    <color name="ivol_t_card">#FFFFFF</color>
+    <color name="ivol_t_card_pressed">#DDE3EA</color>
+    <color name="ivol_t_ripple">#1F000000</color>
+    <color name="ivol_t_error">#D32F2F</color>
+    <color name="ivol_t_selection">#C9D2FF</color>
+    <color name="ivol_t_green">#2FAE53</color>
+</resources>

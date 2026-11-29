@@ -23,7 +23,6 @@ import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.preference.PreferenceManager;
-import androidx.viewpager.widget.ViewPager;
 import android.util.AttributeSet;
 import android.util.Pair;
 import android.util.TypedValue;
@@ -63,7 +62,7 @@ import com.android.inputmethod.latin.utils.ResourceUtils;
  * Because of the above reasons, this class doesn't extend {@link KeyboardView}.
  */
 public final class EmojiPalettesView extends LinearLayout implements OnTabChangeListener,
-        ViewPager.OnPageChangeListener, View.OnClickListener, View.OnTouchListener,
+        android.widget.AbsListView.OnScrollListener, View.OnClickListener, View.OnTouchListener,
         EmojiPageKeyboardView.OnKeyEventListener {
     private final int mFunctionalKeyBackgroundId;
     private final int mSpacebarBackgroundId;
@@ -72,7 +71,7 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
     private final int mCategoryIndicatorBackgroundResId;
     private final int mCategoryPageIndicatorColor;
     private final int mCategoryPageIndicatorBackground;
-    private EmojiPalettesAdapter mEmojiPalettesAdapter;
+    private EmojiVerticalAdapter mEmojiPalettesAdapter;
     private final EmojiLayoutParams mEmojiLayoutParams;
     private final DeleteKeyOnTouchListener mDeleteKeyOnTouchListener;
 
@@ -83,7 +82,7 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
     // TODO: Remove this workaround.
     private View mSpacebarIcon;
     private TabHost mTabHost;
-    private ViewPager mEmojiPager;
+    private android.widget.ListView mEmojiPager;
     private int mCurrentPagerPosition = 0;
     private EmojiCategoryPageIndicatorView mEmojiCategoryPageIndicatorView;
 
@@ -156,7 +155,7 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
         iconView.setImageResource(mEmojiCategory.getCategoryTabIcon(categoryId));
         iconView.setImageTintList(new android.content.res.ColorStateList(
                 new int[][] { { android.R.attr.state_selected }, {} },
-                new int[] { 0xFFC1E8FF, 0xFF8E979D }));
+                new int[] { getContext().getColor(R.color.ivol_t_accent), getContext().getColor(R.color.ivol_t_sub) }));
         iconView.setContentDescription(mEmojiCategory.getAccessibilityDescription(categoryId));
         tspec.setIndicator(iconView);
         host.addTab(tspec);
@@ -181,13 +180,11 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
             tabWidget.setRightStripDrawable(mCategoryIndicatorBackgroundResId);
         }
 
-        mEmojiPalettesAdapter = new EmojiPalettesAdapter(mEmojiCategory, this);
+        mEmojiPalettesAdapter = new EmojiVerticalAdapter(mEmojiCategory, this);
 
-        mEmojiPager = (ViewPager)findViewById(R.id.emoji_keyboard_pager);
+        mEmojiPager = (android.widget.ListView)findViewById(R.id.emoji_keyboard_pager);
         mEmojiPager.setAdapter(mEmojiPalettesAdapter);
-        mEmojiPager.setOnPageChangeListener(this);
-        mEmojiPager.setOffscreenPageLimit(0);
-        mEmojiPager.setPersistentDrawingCache(PERSISTENT_NO_CACHE);
+        mEmojiPager.setOnScrollListener(this);
         mEmojiLayoutParams.setPagerProperties(mEmojiPager);
 
         mEmojiCategoryPageIndicatorView =
@@ -195,6 +192,8 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
         mEmojiCategoryPageIndicatorView.setColors(
                 mCategoryPageIndicatorColor, mCategoryPageIndicatorBackground);
         mEmojiLayoutParams.setCategoryPageIdViewProperties(mEmojiCategoryPageIndicatorView);
+        // IVOL: vertical list -> the horizontal page dots make no sense.
+        mEmojiCategoryPageIndicatorView.setVisibility(View.INVISIBLE);
 
         setCurrentCategoryId(mEmojiCategory.getCurrentCategoryId(), true /* force */);
 
@@ -265,6 +264,9 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
 
     @Override
     public void onTabChanged(final String tabId) {
+        if (mIvolUpdatingTab) {
+            return; // tab follows the list scroll, nothing to do
+        }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(
                 Constants.CODE_UNSPECIFIED, this);
         final int categoryId = mEmojiCategory.getCategoryId(tabId);
@@ -272,43 +274,54 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
         updateEmojiCategoryPageIdView();
     }
 
-    @Override
-    public void onPageSelected(final int position) {
-        final Pair<Integer, Integer> newPos =
-                mEmojiCategory.getCategoryIdAndPageIdFromPagePosition(position);
-        setCurrentCategoryId(newPos.first /* categoryId */, false /* force */);
-        mEmojiCategory.setCurrentCategoryPageId(newPos.second /* categoryPageId */);
-        updateEmojiCategoryPageIdView();
-        mCurrentPagerPosition = position;
-    }
+    // IVOL: set while we scroll the list from a tab tap, so onScroll doesn't fight the tab.
+    private boolean mIvolScrollingFromTab;
 
     @Override
-    public void onPageScrollStateChanged(final int state) {
-        // Ignore this message. Only want the actual page selected.
-    }
-
-    @Override
-    public void onPageScrolled(final int position, final float positionOffset,
-                               final int positionOffsetPixels) {
-        mEmojiPalettesAdapter.onPageScrolled();
-        final Pair<Integer, Integer> newPos =
-                mEmojiCategory.getCategoryIdAndPageIdFromPagePosition(position);
-        final int newCategoryId = newPos.first;
-        final int newCategorySize = mEmojiCategory.getCategoryPageSize(newCategoryId);
-        final int currentCategoryId = mEmojiCategory.getCurrentCategoryId();
-        final int currentCategoryPageId = mEmojiCategory.getCurrentCategoryPageId();
-        final int currentCategorySize = mEmojiCategory.getCurrentCategoryPageSize();
-        if (newCategoryId == currentCategoryId) {
-            mEmojiCategoryPageIndicatorView.setCategoryPageId(
-                    newCategorySize, newPos.second, positionOffset);
-        } else if (newCategoryId > currentCategoryId) {
-            mEmojiCategoryPageIndicatorView.setCategoryPageId(
-                    currentCategorySize, currentCategoryPageId, positionOffset);
-        } else if (newCategoryId < currentCategoryId) {
-            mEmojiCategoryPageIndicatorView.setCategoryPageId(
-                    currentCategorySize, currentCategoryPageId, positionOffset - 1);
+    public void onScrollStateChanged(final android.widget.AbsListView view, final int state) {
+        if (state != SCROLL_STATE_IDLE) {
+            mEmojiPalettesAdapter.releaseCurrentKey(false /* withKeyRegistering */);
+        }
+        if (state == SCROLL_STATE_TOUCH_SCROLL) {
+            mIvolScrollingFromTab = false;
         }
     }
+
+    @Override
+    public void onScroll(final android.widget.AbsListView view, final int firstVisibleItem,
+            final int visibleItemCount, final int totalItemCount) {
+        if (mIvolScrollingFromTab || totalItemCount == 0 || mTabHost == null) {
+            return;
+        }
+        // The page that fills most of the viewport decides the highlighted category tab.
+        int position = firstVisibleItem;
+        final View first = view.getChildAt(0);
+        if (first != null && first.getBottom() < view.getHeight() / 2
+                && firstVisibleItem + 1 < totalItemCount) {
+            position = firstVisibleItem + 1;
+        }
+        final Pair<Integer, Integer> newPos =
+                mEmojiCategory.getCategoryIdAndPageIdFromPagePosition(position);
+        if (newPos == null) {
+            return;
+        }
+        mCurrentPagerPosition = position;
+        mEmojiCategory.setCurrentCategoryPageId(newPos.second /* categoryPageId */);
+        if (newPos.first != mEmojiCategory.getCurrentCategoryId()) {
+            if (mEmojiCategory.isInRecentTab()) {
+                mEmojiPalettesAdapter.flushPendingRecentKeys();
+            }
+            mEmojiCategory.setCurrentCategoryId(newPos.first);
+            final int tabId = mEmojiCategory.getTabIdFromCategoryId(newPos.first);
+            if (mTabHost.getCurrentTab() != tabId) {
+                mIvolUpdatingTab = true;
+                mTabHost.setCurrentTab(tabId);
+                mIvolUpdatingTab = false;
+            }
+        }
+    }
+
+    private boolean mIvolUpdatingTab;
 
     /**
      * Called from {@link EmojiPageKeyboardView} through {@link android.view.View.OnTouchListener}
@@ -409,7 +422,8 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
         setupAlphabetKey(mAlphabetKeyLeft, switchToAlphaLabel, params);
         setupAlphabetKey(mAlphabetKeyRight, switchToAlphaLabel, params);
         mEmojiPager.setAdapter(mEmojiPalettesAdapter);
-        mEmojiPager.setCurrentItem(mCurrentPagerPosition);
+        mIvolScrollingFromTab = true;
+        mEmojiPager.setSelection(mCurrentPagerPosition);
     }
 
     public void stopEmojiPalettes() {
@@ -448,10 +462,14 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
         mEmojiCategory.setCurrentCategoryId(categoryId);
         final int newTabId = mEmojiCategory.getTabIdFromCategoryId(categoryId);
         final int newCategoryPageId = mEmojiCategory.getPageIdFromCategoryId(categoryId);
-        if (force || mEmojiCategory.getCategoryIdAndPageIdFromPagePosition(
-                mEmojiPager.getCurrentItem()).first != categoryId) {
-            mEmojiPager.setCurrentItem(newCategoryPageId, false /* smoothScroll */);
-        }
+        // IVOL: jump to the first page of the category in the vertical list.
+        final Pair<Integer, Integer> pagePos =
+                mEmojiCategory.getCategoryIdAndPageIdFromPagePosition(newCategoryPageId);
+        final int firstPage = pagePos == null ? 0 : newCategoryPageId - pagePos.second;
+        mIvolScrollingFromTab = true;
+        mCurrentPagerPosition = firstPage;
+        mEmojiCategory.setCurrentCategoryPageId(0);
+        mEmojiPager.setSelection(firstPage);
         if (force || mTabHost.getCurrentTab() != newTabId) {
             mTabHost.setCurrentTab(newTabId);
         }

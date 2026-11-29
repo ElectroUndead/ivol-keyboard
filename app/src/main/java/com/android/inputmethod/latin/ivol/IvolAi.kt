@@ -83,14 +83,14 @@ object IvolAi {
                 result = chat(url, key, model, reasoning, prompt, source)
             } catch (e: Throwable) {
                 Log.e(TAG, "ai failed", e)
-                error = e.message ?: e.javaClass.simpleName
+                error = friendlyError(e)
             }
             val text = result?.trim()
             main.post {
                 busy = false
                 onDone?.run()
                 if (text.isNullOrEmpty()) {
-                    toast(ime, "Модель не ответила: " + (error ?: "пустой ответ"))
+                    toast(ime, error ?: "Модель вернула пустой ответ")
                     return@post
                 }
                 val ic2 = ime.currentInputConnection ?: return@post
@@ -156,6 +156,33 @@ object IvolAi {
         }
         out.sort()
         return out
+    }
+
+    /**
+     * Short human message for a failed request: no raw exception text with server addresses.
+     * Network problems -> "no internet" / "server not reachable"; HTTP errors keep the server's text.
+     */
+    @JvmStatic fun friendlyError(e: Throwable): String {
+        var t: Throwable? = e
+        while (t != null) {
+            when (t) {
+                is java.net.UnknownHostException, is java.net.NoRouteToHostException ->
+                    return "Интернет сейчас недоступен"
+                is java.net.SocketTimeoutException -> return "Сервер долго не отвечает, попробуй ещё раз"
+                is java.net.ConnectException -> return "Не удалось подключиться к серверу"
+                is javax.net.ssl.SSLException -> return "Не удалось установить защищённое соединение"
+                is java.io.IOException -> return "Проблема с интернетом, попробуй ещё раз"
+            }
+            t = t.cause
+        }
+        val msg = e.message ?: return "Что-то пошло не так"
+        return when {
+            msg.startsWith("HTTP 401") || msg.startsWith("HTTP 403") -> "Сервер не принял ключ — проверь его в настройках"
+            msg.startsWith("HTTP 404") -> "Модель или адрес сервера не найдены — проверь настройки"
+            msg.startsWith("HTTP 429") -> "Слишком много запросов, подожди немного"
+            msg.startsWith("HTTP 5") -> "Сервер временно не работает"
+            else -> msg.take(120)
+        }
     }
 
     private fun errorOf(json: JSONObject): String {

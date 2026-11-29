@@ -70,10 +70,17 @@
             android:soundEffectsEnabled="false"
             android:contentDescription="@string/spoken_description_delete" />
     </LinearLayout>
-    <androidx.viewpager.widget.ViewPager
+    <!-- IVOL: emoji pages scroll vertically (was a horizontal ViewPager). -->
+    <ListView
         android:id="@+id/emoji_keyboard_pager"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:cacheColorHint="@android:color/transparent"
+        android:listSelector="@android:color/transparent" />
     <com.android.inputmethod.keyboard.emoji.EmojiCategoryPageIndicatorView
         android:id="@+id/emoji_category_page_id_view"
         android:layout_width="match_parent"

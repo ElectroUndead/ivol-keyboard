@@ -116,6 +116,12 @@ final class EmojiPageKeyboardView extends KeyboardView implements
      */
     @Override
     public boolean onTouchEvent(final MotionEvent e) {
+        // IVOL: the vertical emoji list took over the gesture (scrolling): no key press.
+        if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            mGestureDetector.onTouchEvent(e);
+            releaseCurrentKey(false /* withKeyRegistering */);
+            return true;
+        }
         if (mGestureDetector.onTouchEvent(e)) {
             return true;
         }

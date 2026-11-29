@@ -57,7 +57,7 @@
         <com.android.inputmethod.latin.ivol.ClipboardPanelView
             android:id="@+id/ivol_clipboard_panel"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

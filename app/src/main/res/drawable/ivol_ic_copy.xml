@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IVOL: "copy the selection" (shown instead of "select all" while text is selected). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M10,8h8.5Q20,8 20,9.5v10Q20,21 18.5,21h-8.5Q8.5,21 8.5,19.5v-10Q8.5,8 10,8z" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_accent" android:strokeWidth="1.6" android:strokeLineJoin="round" />
+    <path android:pathData="M15.5,5V4.5Q15.5,3 14,3H5.5Q4,3 4,4.5v10Q4,16 5.5,16H6" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_accent" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

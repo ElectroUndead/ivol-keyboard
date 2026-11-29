@@ -119,6 +119,12 @@
              android:taskAffinity="">
         </activity>
 
+        <activity android:name=".ivol.IvolSetupActivity"
+             android:label="@string/english_ime_name"
+             android:exported="false"
+             android:taskAffinity="">
+        </activity>
+
         <activity android:name=".ivol.IvolSettingsActivity"
              android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
              android:windowSoftInputMode="stateAlwaysVisible|adjustResize"

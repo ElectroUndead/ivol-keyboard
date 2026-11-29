@@ -735,16 +735,48 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 && ky >= mic.getY() && ky <= mic.getY() + mic.getHeight();
     }
 
-    /** IVOL: push-to-talk on the mic zone; returns true if the event was consumed. */
+    // IVOL: the voice finger started/finished a tap-to-talk session, so its finger-up does nothing.
+    private boolean mIvolVoiceTapOnly;
+
+    private boolean isOnIvolSpace(final int x, final int y) {
+        final Key key = mKeyDetector.detectHitKey(x, y);
+        return key != null && key.getCode() == Constants.CODE_SPACE;
+    }
+
+    /**
+     * IVOL: mic zone. Hold mode: recording while the finger is down. Tap mode: tap starts, and while
+     * it records every key is locked (a stray touch can't type or erase anything); only the mic or
+     * the space bar finishes and keeps the text. Returns true if the event was consumed.
+     */
     private boolean handleIvolVoiceTouch(final MotionEvent event) {
         final int action = event.getActionMasked();
         final int index = event.getActionIndex();
         final int id = event.getPointerId(index);
+        final boolean down = action == MotionEvent.ACTION_DOWN
+                || action == MotionEvent.ACTION_POINTER_DOWN;
+        final boolean up = action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_POINTER_UP;
+        if (com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession()) {
+            if (down && mIvolVoicePointerId < 0) {
+                final int x = (int)event.getX(index);
+                final int y = (int)event.getY(index);
+                if (isInIvolMicZone(x, y) || isOnIvolSpace(x, y)) {
+                    mIvolVoicePointerId = id;
+                    mIvolVoiceTapOnly = true;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+                }
+            } else if ((up && id == mIvolVoicePointerId) || action == MotionEvent.ACTION_CANCEL) {
+                mIvolVoicePointerId = -1;
+            }
+            return true; // locked while recording
+        }
         if (mIvolVoicePointerId < 0) {
-            if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)
-                    && !isShowingMoreKeysPanel()
+            if (down && !isShowingMoreKeysPanel()
                     && isInIvolMicZone((int)event.getX(index), (int)event.getY(index))) {
                 mIvolVoicePointerId = id;
+                mIvolVoiceTapOnly =
+                        com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleMode(getContext());
                 performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 com.android.inputmethod.latin.ivol.GigaAmVoice.onPress(getContext());
                 return true;
@@ -761,11 +793,15 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 return false;
             }
             mIvolVoicePointerId = -1;
-            com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+            if (!mIvolVoiceTapOnly) {
+                com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+            }
             return true;
         case MotionEvent.ACTION_CANCEL:
             mIvolVoicePointerId = -1;
-            com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+            if (!mIvolVoiceTapOnly) {
+                com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(getContext());
+            }
             return true;
         default:
             return false;
@@ -932,7 +968,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final float minR = maxR * 0.55f;
         final float r = minR + (maxR - minR) * level;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFFC1E8FF);
+        p.setColor(getContext().getColor(R.color.ivol_t_accent));
         p.setAlpha(90);
         canvas.drawCircle(cx, cy, r, p);
     }

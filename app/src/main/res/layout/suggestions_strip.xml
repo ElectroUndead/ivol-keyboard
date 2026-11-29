@@ -18,7 +18,7 @@
 */
 -->
 <!-- IVOL: Yandex-like top bar.
-     Idle:   [logo] [AI] [clipboard] [translate] [settings] ([update]) [emoji]
+     Idle:   [logo] [AI] [clipboard] [select all] [undo] [translate] [settings] ([update]) [emoji]
      Wand:   [logo] [AI*] [format] [rewrite] [translate-AI]  [emoji]
      Langs:  [logo] [RU] [EN] [PL] [UA] ...                   [emoji]  (translate, 3+ languages)
      Typing: [logo] [ word | word | word ]                   [emoji] -->
@@ -79,6 +79,30 @@
             android:contentDescription="Clipboard"
             android:hapticFeedbackEnabled="false"
             android:soundEffectsEnabled="false" />
+        <!-- IVOL: select the whole field (turns into "copy" while text is selected). -->
+        <ImageButton
+            android:id="@+id/ivol_tb_select_all"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:background="@drawable/ivol_toolbar_button_bg"
+            android:scaleType="center"
+            android:src="@drawable/ivol_ic_select_all"
+            android:contentDescription="Select all"
+            android:hapticFeedbackEnabled="false"
+            android:soundEffectsEnabled="false" />
+        <!-- IVOL: undo the last change in the field. -->
+        <ImageButton
+            android:id="@+id/ivol_tb_undo"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:background="@drawable/ivol_toolbar_button_bg"
+            android:scaleType="center"
+            android:src="@drawable/ivol_ic_undo"
+            android:contentDescription="Undo"
+            android:hapticFeedbackEnabled="false"
+            android:soundEffectsEnabled="false" />
         <ImageButton
             android:id="@+id/ivol_tb_translate"
             android:layout_width="0dp"
@@ -134,7 +158,7 @@
             android:background="@drawable/ivol_toolbar_button_bg"
             android:scaleType="center"
             android:src="@drawable/ivol_ic_ai"
-            android:tint="#C1E8FF"
+            android:tint="@color/ivol_t_accent"
             android:contentDescription="AI"
             android:hapticFeedbackEnabled="false"
             android:soundEffectsEnabled="false" />

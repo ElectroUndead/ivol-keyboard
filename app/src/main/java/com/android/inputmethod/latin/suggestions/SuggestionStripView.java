@@ -160,7 +160,8 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         for (final int id : new int[] { R.id.ivol_tb_logo, R.id.ivol_tb_emoji, R.id.ivol_tb_ai,
                 R.id.ivol_tb_clipboard, R.id.ivol_tb_translate, R.id.ivol_tb_settings,
                 R.id.ivol_tb_ai_back, R.id.ivol_tb_ai_format, R.id.ivol_tb_ai_rewrite,
-                R.id.ivol_tb_ai_translate, R.id.ivol_tb_update }) {
+                R.id.ivol_tb_ai_translate, R.id.ivol_tb_update, R.id.ivol_tb_select_all,
+                R.id.ivol_tb_undo }) {
             findViewById(id).setOnClickListener(this);
         }
         // IVOL: clipboard button lights up when something was just copied; tap = paste it,
@@ -282,11 +283,22 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         mClipButton.setBackgroundResource(fresh ? R.drawable.ivol_toolbar_button_fresh_bg
                 : R.drawable.ivol_toolbar_button_bg);
         if (fresh) {
-            mClipButton.setColorFilter(0xFF161C20);
+            mClipButton.setColorFilter(getContext().getColor(R.color.ivol_t_on_accent));
         } else {
             mClipButton.clearColorFilter();
         }
         mClipButton.setContentDescription(fresh ? "Paste" : "Clipboard");
+    }
+
+    private boolean mIvolHasSelection;
+
+    /** IVOL: while text is selected the "select all" button becomes "copy". */
+    public void ivolSetHasSelection(final boolean has) {
+        if (has == mIvolHasSelection) return;
+        mIvolHasSelection = has;
+        final ImageButton b = (ImageButton)findViewById(R.id.ivol_tb_select_all);
+        b.setImageResource(has ? R.drawable.ivol_ic_copy : R.drawable.ivol_ic_select_all);
+        b.setContentDescription(has ? "Copy" : "Select all");
     }
 
     private void refreshUpdateButton() {
@@ -317,7 +329,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         // Back to the normal icons.
         final android.widget.ImageButton back = new android.widget.ImageButton(ctx);
         back.setImageResource(R.drawable.ivol_ic_translate);
-        back.setColorFilter(0xFFC1E8FF);
+        back.setColorFilter(getContext().getColor(R.color.ivol_t_accent));
         back.setBackgroundResource(R.drawable.ivol_toolbar_button_bg);
         back.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         back.setContentDescription("Back");
@@ -333,7 +345,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         for (final String code : com.android.inputmethod.latin.ivol.IvolTranslator.targets(ctx)) {
             final TextView t = new TextView(ctx);
             t.setText(com.android.inputmethod.latin.ivol.IvolTranslator.label(code));
-            t.setTextColor(0xFFDCE3E9);
+            t.setTextColor(getContext().getColor(R.color.ivol_t_text));
             t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             t.setGravity(android.view.Gravity.CENTER);
@@ -666,6 +678,19 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         if (id == R.id.ivol_tb_emoji) {
             mListener.onCodeInput(Constants.CODE_EMOJI, Constants.SUGGESTION_STRIP_COORDINATE,
                     Constants.SUGGESTION_STRIP_COORDINATE, false);
+            return;
+        }
+        if (id == R.id.ivol_tb_select_all || id == R.id.ivol_tb_undo) {
+            final com.android.inputmethod.latin.LatinIME ime =
+                    com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
+            if (ime == null) return;
+            if (id == R.id.ivol_tb_undo) {
+                ime.ivolUndo();
+            } else if (mIvolHasSelection) {
+                ime.ivolCopySelection();
+            } else {
+                ime.ivolSelectAll();
+            }
             return;
         }
         if (id == R.id.ivol_tb_settings) {

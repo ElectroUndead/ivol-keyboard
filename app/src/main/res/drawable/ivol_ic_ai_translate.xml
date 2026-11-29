@@ -3,9 +3,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="22dp" android:height="22dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M11,4a8,8 0,1 0,0.01 0z" android:fillColor="#00000000" android:strokeColor="#DCE3E9" android:strokeWidth="1.6" />
-    <path android:pathData="M3,12h16" android:fillColor="#00000000" android:strokeColor="#DCE3E9" android:strokeWidth="1.6" android:strokeLineCap="round" />
-    <path android:pathData="M11,4q-4,8 0,16" android:fillColor="#00000000" android:strokeColor="#DCE3E9" android:strokeWidth="1.6" android:strokeLineCap="round" />
-    <path android:pathData="M11,4q4,8 0,16" android:fillColor="#00000000" android:strokeColor="#DCE3E9" android:strokeWidth="1.6" android:strokeLineCap="round" />
-    <path android:pathData="M20,1.5l0.8,1.8l1.8,0.8l-1.8,0.8l-0.8,1.8l-0.8,-1.8l-1.8,-0.8l1.8,-0.8z" android:fillColor="#C1E8FF" />
+    <path android:pathData="M11,4a8,8 0,1 0,0.01 0z" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_icon" android:strokeWidth="1.6" />
+    <path android:pathData="M3,12h16" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_icon" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <path android:pathData="M11,4q-4,8 0,16" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_icon" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <path android:pathData="M11,4q4,8 0,16" android:fillColor="#00000000" android:strokeColor="@color/ivol_t_icon" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <path android:pathData="M20,1.5l0.8,1.8l1.8,0.8l-1.8,0.8l-0.8,1.8l-0.8,-1.8l-1.8,-0.8l1.8,-0.8z" android:fillColor="@color/ivol_t_accent" />
 </vector>

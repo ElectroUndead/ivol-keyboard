@@ -133,6 +133,19 @@ object ClipboardHistory {
         return ArrayList(items)
     }
 
+    /** Keep a dictation in the history as a backup (not put into the system clipboard). */
+    @JvmStatic fun addDictation(text: String) = add(text)
+
+    /** Put [text] into the system clipboard (the listener adds it to the history). */
+    @JvmStatic fun copy(text: String) {
+        try {
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("IVOL", text))
+        } catch (e: Throwable) {
+            Log.w(TAG, "clipboard write failed", e)
+            add(text)
+        }
+    }
+
     @JvmStatic fun remove(text: String) {
         if (items.remove(text)) save()
     }

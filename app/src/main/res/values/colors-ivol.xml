@@ -1,17 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- IVOL Keyboard palette, measured from Yandex Keyboard dark theme. -->
+<!-- IVOL Keyboard palette.
+     ivol_dark_*: fixed colors (launcher icon), never change with the theme.
+     ivol_t_*: themed colors. This file = dark theme (Yandex dark), values-notnight = light theme
+     (Yandex light). The keyboard / settings pick night or notnight from the user's theme choice
+     (IvolTheme: system / light / dark) via an override configuration. -->
 <resources>
     <color name="ivol_dark_keyboard_bg">#161C20</color>
     <color name="ivol_dark_key">#242B30</color>
-    <color name="ivol_dark_key_pressed">#3A4247</color>
-    <color name="ivol_dark_key_functional">#40484D</color>
-    <color name="ivol_dark_key_functional_pressed">#566066</color>
-    <color name="ivol_dark_key_shadow">#0D1113</color>
-    <color name="ivol_dark_key_action">#C1E8FF</color>
-    <color name="ivol_dark_key_action_pressed">#9CCDEB</color>
     <color name="ivol_dark_key_text">#DCE3E9</color>
-    <color name="ivol_dark_key_hint">#B7BFC4</color>
-    <color name="ivol_dark_popup_bg">#2C3439</color>
-    <color name="ivol_dark_popup_selected">#4E5A62</color>
-    <color name="ivol_dark_preview_bg">#40484D</color>
+    <color name="ivol_dark_key_action">#C1E8FF</color>
+
+    <color name="ivol_t_bg">#161C20</color>
+    <color name="ivol_t_key">#242B30</color>
+    <color name="ivol_t_key_pressed">#3A4247</color>
+    <color name="ivol_t_key_functional">#40484D</color>
+    <color name="ivol_t_key_functional_pressed">#566066</color>
+    <color name="ivol_t_key_shadow">#0D1113</color>
+    <color name="ivol_t_key_action">#C1E8FF</color>
+    <color name="ivol_t_key_action_pressed">#9CCDEB</color>
+    <color name="ivol_t_text">#DCE3E9</color>
+    <color name="ivol_t_hint">#B7BFC4</color>
+    <color name="ivol_t_sub">#8E979D</color>
+    <color name="ivol_t_space_label">#DCE3E9</color>
+    <color name="ivol_t_icon">#DCE3E9</color>
+    <color name="ivol_t_accent">#C1E8FF</color>
+    <color name="ivol_t_accent_pressed">#9CCDEB</color>
+    <color name="ivol_t_on_accent">#161C20</color>
+    <color name="ivol_t_popup_bg">#2C3439</color>
+    <color name="ivol_t_popup_selected">#4E5A62</color>
+    <color name="ivol_t_preview_bg">#40484D</color>
+    <color name="ivol_t_card">#242B30</color>
+    <color name="ivol_t_card_pressed">#1E252A</color>
+    <color name="ivol_t_ripple">#1FFFFFFF</color>
+    <color name="ivol_t_error">#E8A0A0</color>
+    <color name="ivol_t_selection">#3A5566</color>
+    <color name="ivol_t_green">#5BD27A</color>
 </resources>

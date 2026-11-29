@@ -68,6 +68,9 @@ object GigaAmVoice {
     const val ENGINE_FLUID = "fluid"
     const val MODEL_NAME_V4 = "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28"
     private const val PREF_ENGINE = "voice_engine"
+    private const val PREF_MODE = "voice_mode"
+    const val MODE_HOLD = "hold"
+    const val MODE_TOGGLE = "toggle"
 
     @JvmField val ENGINES = listOf(
         Engine(
@@ -117,6 +120,13 @@ object GigaAmVoice {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ivol_voice", Context.MODE_PRIVATE)
     fun selected(ctx: Context): Engine = engine(prefs(ctx).getString(PREF_ENGINE, ENGINE_GIGAAM))
 
+    /** Mic key mode: hold-to-talk (default) or tap to start / tap again to finish. */
+    @JvmStatic fun isToggleMode(ctx: Context) = prefs(ctx).getString(PREF_MODE, MODE_HOLD) == MODE_TOGGLE
+    fun setMode(ctx: Context, mode: String) { prefs(ctx).edit().putString(PREF_MODE, mode).apply() }
+
+    /** Tap-to-talk session is recording: the keyboard locks all keys except mic / space (= finish). */
+    @JvmStatic fun isToggleSession() = toggleSession && state == State.RECORDING
+
     /** Settings screen refresh callback (state / progress / install changes), main thread. */
     @JvmStatic var settingsListener: Runnable? = null
     /** Engine being downloaded right now, null if none. */
@@ -125,7 +135,7 @@ object GigaAmVoice {
 
     private const val SAMPLE_RATE = 16000
     private const val MIN_AUDIO_SAMPLES = SAMPLE_RATE * 3 / 10 // shorter = accidental tap
-    private const val MAX_RECORD_MS = 5 * 60 * 1000L
+    private const val MAX_RECORD_MS = 10 * 60 * 1000L
     private const val SEGMENT_SAMPLES = 18 * SAMPLE_RATE // finalize a piece once the open tail is this long
     private const val PARTIAL_INTERVAL_MS = 450L
     private const val IDLE_RELEASE_MS = 10 * 60 * 1000L
@@ -165,6 +175,12 @@ object GigaAmVoice {
     private var emitted = ""
     private var addLeadingSpace = false
     private var lowercaseStart = false
+    // main-thread only: current session was started in tap-to-talk mode
+    private var toggleSession = false
+    // main-thread only: field the session started in ("package/fieldId/inputType")
+    private var fieldKey: String? = null
+    // dictations at least this long are also kept in the clipboard history (backup)
+    private const val BACKUP_MIN_CHARS = 20
 
     private val releaseRunnable = Runnable {
         worker.execute {
@@ -232,7 +248,7 @@ object GigaAmVoice {
 
     /** Text shown on the space bar instead of the language name, null = normal label. */
     @JvmStatic fun spaceLabel(): String? = when (state) {
-        State.RECORDING -> "Говорите…"
+        State.RECORDING -> if (toggleSession) "Говорите… тап — готово" else "Говорите…"
         State.TRANSCRIBING -> "Распознаю…"
         State.DOWNLOADING -> engine(downloadingId).title.substringBefore(" (") + " $downloadProgress%"
         State.IDLE -> null
@@ -258,6 +274,7 @@ object GigaAmVoice {
             return
         }
         activeId = eng.id
+        toggleSession = isToggleMode(ctx)
         main.removeCallbacks(releaseRunnable)
         prepareInsertion()
         if (!startRecording(ctx)) return
@@ -293,13 +310,22 @@ object GigaAmVoice {
             main.post {
                 if (s != session) return@post
                 setState(State.IDLE)
-                if (text == null) toast(appCtx, "Ошибка распознавания ${engine(activeId).title}") else showText(text, true)
+                if (text == null) toast(appCtx, "Ошибка распознавания ${engine(activeId).title}") else {
+                    showText(text, true)
+                    if (text.trim().length >= BACKUP_MIN_CHARS) ClipboardHistory.addDictation(text.trim())
+                }
                 scheduleRelease()
             }
         }
     }
 
-    /** Keyboard hidden: drop the recording. */
+    /** Keyboard hidden: finish the recording and keep the text (never drop a long dictation). */
+    @JvmStatic fun onHidden() {
+        val service = ime ?: return cancel()
+        if (state == State.RECORDING) onRelease(service)
+    }
+
+    /** Drop the recording (service destroyed). */
     @JvmStatic fun cancel() {
         if (state != State.RECORDING) return
         stopRecorder()
@@ -422,9 +448,15 @@ object GigaAmVoice {
     // ---------------------------------------------------------------- text in the field (main thread)
 
     /** Commit what the user was typing and decide spacing/case from the text before the cursor. */
+    private fun currentFieldKey(service: LatinIME): String? {
+        val ei = service.currentInputEditorInfo ?: return null
+        return "${ei.packageName}/${ei.fieldId}/${ei.inputType}"
+    }
+
     private fun prepareInsertion() {
         emitted = ""
         val service = ime ?: return
+        fieldKey = currentFieldKey(service)
         try { service.ivolCommitTypedForExternalInput() } catch (e: Throwable) { Log.w(TAG, "commitTyped failed", e) }
         val ic = service.currentInputConnection ?: return
         ic.finishComposingText()
@@ -439,6 +471,16 @@ object GigaAmVoice {
     /** Replace what this session has emitted with [raw]; [final] adds the trailing space and closes the session text. */
     private fun showText(raw: String, final: Boolean) {
         val service = ime ?: return
+        // The user left the field (another app / field) before the text was ready: don't type into
+        // a stranger's field, put the dictation into the clipboard instead.
+        if (fieldKey != currentFieldKey(service) || service.currentInputConnection == null) {
+            if (final && raw.isNotBlank()) {
+                ClipboardHistory.copy(raw.trim())
+                toast(service, "Надиктованный текст скопирован в буфер")
+            }
+            if (final) emitted = ""
+            return
+        }
         val ic = service.currentInputConnection ?: return
         var target = raw.trim()
         if (target.isNotEmpty()) {

@@ -25,6 +25,12 @@ class ClipboardPanelView @JvmOverloads constructor(
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context)
     private val density = resources.displayMetrics.density
+    // Themed colors: the view is inflated from the keyboard theme context (light / dark).
+    private val BG = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_bg)
+    private val KEY = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_key)
+    private val KEY_PRESSED = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_key_pressed)
+    private val TEXT = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_text)
+    private val HINT = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_sub)
 
     init {
         setBackgroundColor(BG)
@@ -33,6 +39,23 @@ class ClipboardPanelView @JvmOverloads constructor(
         scroll.addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         scroll.isVerticalScrollBarEnabled = false
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /**
+     * Exactly the height of the keys below. Before, a long history made the panel taller than the
+     * keyboard: the whole keyboard grew and pushed the app up, and the part above the keys lay
+     * outside the IME touch region, so taps on items went to the app and nothing was pasted.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val keys = (parent as? android.view.ViewGroup)
+            ?.findViewById<View>(com.android.inputmethod.latin.R.id.keyboard_view)
+        val h = keys?.measuredHeight ?: 0
+        if (h > 0) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        } else {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
+                (220 * density).toInt(), MeasureSpec.EXACTLY))
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -142,11 +165,6 @@ class ClipboardPanelView @JvmOverloads constructor(
     }
 
     companion object {
-        private val BG = Color.parseColor("#161C20")
-        private val KEY = Color.parseColor("#242B30")
-        private val KEY_PRESSED = Color.parseColor("#3A4247")
-        private val TEXT = Color.parseColor("#DCE3E9")
-        private val HINT = Color.parseColor("#8A949A")
 
         @JvmStatic var current: ClipboardPanelView? = null
             private set

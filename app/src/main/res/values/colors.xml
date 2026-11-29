@@ -60,22 +60,22 @@
     <color name="emoji_tab_page_indicator_background_lxx_light">#E4E7E9</color>
     <!-- Color resources for LXX_Dark theme.
          10%:0x19 50%:0x80 70%:0xB3 75%:0xC0 80%:0xCC 85%:0xD9 90%:0xE6  -->
-    <color name="key_text_color_lxx_dark">#DCE3E9</color>
-    <color name="key_functional_text_color_lxx_dark">#DCE3E9</color>
-    <color name="key_text_inactive_color_lxx_dark">#B7BFC4</color>
-    <color name="key_hint_letter_color_lxx_dark">#B7BFC4</color>
-    <color name="language_on_spacebar_text_color_lxx_dark">#DCE3E9</color>
-    <color name="highlight_color_lxx_dark">#C1E8FF</color>
-    <color name="auto_correct_color_lxx_dark">#DCE3E9</color>
-    <color name="typed_word_color_lxx_dark">#DCE3E9</color>
-    <color name="suggested_word_color_lxx_dark">#DCE3E9</color>
+    <color name="key_text_color_lxx_dark">@color/ivol_t_text</color>
+    <color name="key_functional_text_color_lxx_dark">@color/ivol_t_text</color>
+    <color name="key_text_inactive_color_lxx_dark">@color/ivol_t_hint</color>
+    <color name="key_hint_letter_color_lxx_dark">@color/ivol_t_hint</color>
+    <color name="language_on_spacebar_text_color_lxx_dark">@color/ivol_t_space_label</color>
+    <color name="highlight_color_lxx_dark">@color/ivol_t_accent</color>
+    <color name="auto_correct_color_lxx_dark">@color/ivol_t_text</color>
+    <color name="typed_word_color_lxx_dark">@color/ivol_t_text</color>
+    <color name="suggested_word_color_lxx_dark">@color/ivol_t_text</color>
     <color name="gesture_trail_color_lxx_dark">#80CBC4</color>
     <color name="sliding_key_input_preview_color_lxx_dark">#B380CBC4</color>
-    <color name="key_background_lxx_dark">#242B30</color>
-    <color name="key_background_pressed_lxx_dark">#3A4247</color>
-    <color name="suggested_word_background_selected_lxx_dark">#19FFFFFF</color>
+    <color name="key_background_lxx_dark">@color/ivol_t_key</color>
+    <color name="key_background_pressed_lxx_dark">@color/ivol_t_key_pressed</color>
+    <color name="suggested_word_background_selected_lxx_dark">@color/ivol_t_ripple</color>
     <color name="gesture_floating_preview_color_lxx_dark">#E621272B</color>
-    <color name="emoji_tab_page_indicator_background_lxx_dark">#161C20</color>
+    <color name="emoji_tab_page_indicator_background_lxx_dark">@color/ivol_t_bg</color>
     <!-- Color resources for setup wizard and tutorial -->
     <color name="setup_background">#FFEBEBEB</color>
     <color name="setup_text_dark">#FF707070</color>

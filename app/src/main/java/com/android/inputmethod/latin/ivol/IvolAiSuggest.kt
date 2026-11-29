@@ -130,7 +130,7 @@ object IvolAiSuggest {
                 Log.i(TAG, "[$model] ${System.currentTimeMillis() - t0} ms: $w | $ph")
             } catch (e: Throwable) {
                 Log.w(TAG, "suggest failed", e)
-                err = e.message ?: e.javaClass.simpleName
+                err = IvolAi.friendlyError(e)
             }
             main.post {
                 inFlight = false
@@ -201,6 +201,11 @@ class IvolAiSuggestView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
+    private val BG = context.getColor(R.color.ivol_t_bg)
+    private val WORD = context.getColor(R.color.ivol_t_text)
+    private val GHOST = context.getColor(R.color.ivol_t_sub)
+    private val ACCENT = context.getColor(R.color.ivol_t_accent)
+    private val ERROR = context.getColor(R.color.ivol_t_error)
 
     private val wordsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
     // Phrase row: [✦ = insert all] [words: drag a finger over them to insert a range].
@@ -269,7 +274,7 @@ class IvolAiSuggestView @JvmOverloads constructor(
             }, LayoutParams(dp(36), dp(36)))
             if (err != null || ph.isEmpty()) {
                 phraseRow.addView(TextView(context).apply {
-                    text = if (err != null) "ошибка: $err" else ""
+                    text = err ?: ""
                     setTextColor(ERROR)
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
                     gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -309,11 +314,6 @@ class IvolAiSuggestView @JvmOverloads constructor(
         }
 
     companion object {
-        private val BG = Color.parseColor("#161C20")
-        private val WORD = Color.parseColor("#DCE3E9")
-        private val GHOST = Color.parseColor("#8A949B")
-        private val ACCENT = Color.parseColor("#C1E8FF")
-        private val ERROR = Color.parseColor("#E8A0A0")
 
         @JvmStatic var current: IvolAiSuggestView? = null
             private set
@@ -335,10 +335,10 @@ class IvolPhraseSelectView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 15f * resources.displayMetrics.scaledDensity
-        color = Color.parseColor("#DCE3E9")
+        color = context.getColor(R.color.ivol_t_text)
     }
     private val selPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#3A5566")
+        color = context.getColor(R.color.ivol_t_selection)
     }
     private val padH = 8 * density
     private val padV = 6 * density

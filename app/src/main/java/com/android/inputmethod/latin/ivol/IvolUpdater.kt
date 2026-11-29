@@ -175,7 +175,7 @@ object IvolUpdater {
                 status(e.message ?: "Ошибка обновления")
             } catch (e: Throwable) {
                 Log.w(TAG, "update failed", e)
-                status("Не удалось обновиться: " + (e.message ?: e.javaClass.simpleName))
+                status("Не удалось обновиться: " + IvolAi.friendlyError(e))
             } finally {
                 busy = false
             }

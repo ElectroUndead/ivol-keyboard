@@ -25,7 +25,17 @@ public final class SetupActivity extends Activity {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         final Intent intent = new Intent();
-        intent.setClass(this, SetupWizardActivity.class);
+        // IVOL: our own first screen (old AOSP wizard looked out of place); if the keyboard is
+        // already enabled and selected, go straight to its settings.
+        final android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        final boolean ready = com.android.inputmethod.latin.utils.UncachedInputMethodManagerUtils
+                .isThisImeEnabled(this, imm)
+                && com.android.inputmethod.latin.utils.UncachedInputMethodManagerUtils
+                .isThisImeCurrent(this, imm);
+        intent.setClass(this, ready
+                ? com.android.inputmethod.latin.ivol.IvolSettingsActivity.class
+                : com.android.inputmethod.latin.ivol.IvolSetupActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(intent);

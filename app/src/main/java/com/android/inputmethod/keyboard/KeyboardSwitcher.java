@@ -67,6 +67,8 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
 
     private KeyboardTheme mKeyboardTheme;
     private Context mThemeContext;
+    private Resources mIvolBaseResources;
+    private boolean mIvolDark;
 
     private static final KeyboardSwitcher sInstance = new KeyboardSwitcher();
 
@@ -107,10 +109,17 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
 
     private boolean updateKeyboardThemeAndContextThemeWrapper(final Context context,
             final KeyboardTheme keyboardTheme) {
+        // IVOL: the theme context carries a night/not-night override (user's light/dark choice),
+        // so compare the base resources and the dark flag instead of the wrapper's resources.
+        final boolean dark = com.android.inputmethod.latin.ivol.IvolTheme.isDark(
+                context, context.getResources().getConfiguration());
         if (mThemeContext == null || !keyboardTheme.equals(mKeyboardTheme)
-                || !mThemeContext.getResources().equals(context.getResources())) {
+                || mIvolBaseResources != context.getResources() || mIvolDark != dark) {
             mKeyboardTheme = keyboardTheme;
-            mThemeContext = new ContextThemeWrapper(context, keyboardTheme.mStyleId);
+            mIvolBaseResources = context.getResources();
+            mIvolDark = dark;
+            mThemeContext = com.android.inputmethod.latin.ivol.IvolTheme.themedContext(
+                    context, keyboardTheme.mStyleId);
             KeyboardLayoutSet.onKeyboardThemeChanged();
             return true;
         }
