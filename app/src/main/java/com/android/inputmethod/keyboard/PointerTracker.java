@@ -156,6 +156,14 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     // if not a NOT_A_CODE, the key of this code is repeating
     private int mCurrentRepeatingKeyCode = Constants.NOT_A_CODE;
 
+    // IVOL: per-tracker state of the directional Delete gesture. It is independent of any other
+    // key gesture state so a Delete movement can never drive a language switch and vice versa.
+    private boolean mIvolDeleteSwipeArmed;
+    private int mIvolDeleteStartX;
+    private int mIvolDeleteKeyWidth;
+    private boolean mIvolDeleteWordEmitted;
+    private boolean mIvolDeleteSentenceEmitted;
+
     // true if dragging finger is allowed.
     private boolean mIsAllowedDraggingFinger;
 
@@ -690,6 +698,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mKeyboardLayoutHasBeenChanged = false;
         mIsTrackingForActionDisabled = false;
         resetKeySelectionByDraggingFinger();
+        resetIvolDeleteSwipe();
         if (key != null) {
             // This onPress call may have changed keyboard layout. Those cases are detected at
             // {@link #setKeyboard}. In those cases, we should update key according to the new
@@ -701,7 +710,67 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             startRepeatKey(key);
             startLongPressTimer(key);
             setPressedKeyGraphics(key, eventTime);
+            if (key.getCode() == Constants.CODE_DELETE) {
+                mIvolDeleteSwipeArmed = true;
+                mIvolDeleteStartX = x;
+                mIvolDeleteKeyWidth = key.getWidth();
+            }
         }
+    }
+
+    private void resetIvolDeleteSwipe() {
+        mIvolDeleteSwipeArmed = false;
+        mIvolDeleteWordEmitted = false;
+        mIvolDeleteSentenceEmitted = false;
+    }
+
+    /**
+     * IVOL: interprets a move that started on Delete before ordinary tracking can slide off the
+     * key or cancel it. Leftward travel past 25% of the key width deletes one word; past 125% it
+     * deletes the current sentence. Once a swipe has fired, ordinary Delete must not also be
+     * committed on release, and further moves are consumed so the second threshold can be reached.
+     *
+     * @return true when this move was consumed by the Delete gesture.
+     */
+    private boolean handleIvolDeleteSwipe(final int x, final int y) {
+        if (!mIvolDeleteSwipeArmed) {
+            return false;
+        }
+        final int left = mIvolDeleteStartX - x;
+        if (left >= (mIvolDeleteKeyWidth * 5) / 4 && !mIvolDeleteSentenceEmitted) {
+            if (!mIvolDeleteWordEmitted) {
+                emitIvolDeleteSwipe(Constants.CODE_DELETE_WORD_SWIPE, x, y);
+            }
+            emitIvolDeleteSwipe(Constants.CODE_DELETE_SENTENCE_SWIPE, x, y);
+            return true;
+        }
+        if (left >= mIvolDeleteKeyWidth / 4 && !mIvolDeleteWordEmitted) {
+            emitIvolDeleteSwipe(Constants.CODE_DELETE_WORD_SWIPE, x, y);
+            return true;
+        }
+        if (mIvolDeleteWordEmitted || mIvolDeleteSentenceEmitted) {
+            return true;
+        }
+        if (left < -(mIvolDeleteKeyWidth / 4)) {
+            // A deliberate rightward swipe is not a Delete gesture. Cancel it so no single
+            // character is deleted when the finger is lifted.
+            mIvolDeleteSwipeArmed = false;
+            cancelTrackingForAction();
+            return true;
+        }
+        return false;
+    }
+
+    private void emitIvolDeleteSwipe(final int code, final int x, final int y) {
+        // A swipe is not a held key: stop any repeat timer started on DOWN before it fires.
+        sTimerProxy.cancelKeyTimersOf(this);
+        cancelTrackingForAction();
+        if (code == Constants.CODE_DELETE_WORD_SWIPE) {
+            mIvolDeleteWordEmitted = true;
+        } else {
+            mIvolDeleteSentenceEmitted = true;
+        }
+        sListener.onCodeInput(code, x, y, false /* isKeyRepeat */);
     }
 
     private void startKeySelectionByDraggingFinger(final Key key) {
@@ -751,6 +820,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private void onMoveEvent(final int x, final int y, final long eventTime, final MotionEvent me) {
         if (DEBUG_MOVE_EVENT) {
             printTouchEvent("onMoveEvent:", x, y, eventTime);
+        }
+        // IVOL: this must run before the disabled-tracking check and before any slide-off
+        // cancellation, otherwise the second (sentence) threshold would never be observed.
+        if (handleIvolDeleteSwipe(x, y)) {
+            return;
         }
         if (mIsTrackingForActionDisabled) {
             return;
@@ -965,6 +1039,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         sTimerProxy.cancelKeyTimersOf(this);
+        resetIvolDeleteSwipe();
         final boolean isInDraggingFinger = mIsInDraggingFinger;
         final boolean isInSlidingKeyInput = mIsInSlidingKeyInput;
         resetKeySelectionByDraggingFinger();
@@ -1092,6 +1167,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void onCancelEventInternal() {
         sTimerProxy.cancelKeyTimersOf(this);
+        resetIvolDeleteSwipe();
         setReleasedKeyGraphics(mCurrentKey, true /* withAnimation */);
         resetKeySelectionByDraggingFinger();
         dismissMoreKeysPanel();

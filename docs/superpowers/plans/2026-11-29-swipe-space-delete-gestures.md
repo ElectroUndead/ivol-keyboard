@@ -78,29 +78,29 @@ Commit the spec, plan, two production files, and `SpaceSwipeTest.java` with mess
 - Consumes: existing `WordDeleteHelper.getWordDeletionLength(CharSequence)`.
 - Produces: `WordDeleteHelper.getSentenceDeletionLength(CharSequence)` for Task 3.
 
-- [ ] **Step 1: Add failing sentence-deletion tests**
+- [x] **Step 1: Add failing sentence-deletion tests**
 
 Extend `WordDeleteHelperTest` with English, Russian, `.`, `!`, `?`, newline, closing quotes/brackets, empty/null, whitespace-only, cursor at sentence end, and 2048-character boundary cases. Assert deletion starts after the previous sentence boundary and includes separator whitespace through the cursor.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `.\gradlew.bat testDebugUnitTest --tests com.android.inputmethod.latin.WordDeleteHelperTest -q`
 Expected: failure because `getSentenceDeletionLength` is missing.
 
-- [ ] **Step 3: Implement the pure sentence helper**
+- [x] **Step 3: Implement the pure sentence helper**
 
 Add `getSentenceDeletionLength(CharSequence)` to `WordDeleteHelper`. Scan backward for sentence terminators and return the deletion length defined by the spec.
 
-- [ ] **Step 4: Verify and refactor the pure helper**
+- [x] **Step 4: Verify and refactor the pure helper**
 
 Run the focused `WordDeleteHelperTest` again and refactor only if the test output reveals duplicated boundary logic. Keep this task limited to `WordDeleteHelper` and its test; `Constants` and `InputLogic` event routing belong to Task 3.
 
-- [ ] **Step 5: Verify GREEN and build**
+- [x] **Step 5: Verify GREEN and build**
 
 Run: `.\gradlew.bat testDebugUnitTest assembleDebug -q`
 Expected: all JVM tests pass and the app compiles.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 Commit with message `feat: add sentence swipe deletion helper`.
 
@@ -116,30 +116,30 @@ Commit with message `feat: add sentence swipe deletion helper`.
 - Consumes: `WordDeleteHelper.getSentenceDeletionLength(CharSequence)` from Task 2.
 - Produces: `Constants.CODE_DELETE_WORD_SWIPE = -16`, `Constants.CODE_DELETE_SENTENCE_SWIPE = -17`, Delete gesture state in `PointerTracker`, and instrumented tests `deleteSwipeDeletesWordThenSentence` and `deleteTapStillDeletesOneCharacter`.
 
-- [ ] **Step 1: Add failing live gesture tests**
+- [x] **Step 1: Add failing live gesture tests**
 
 Add a helper that presses Delete, moves left by 25% of key width, asserts the word is gone, continues left by one key width, asserts the sentence is gone, then releases and asserts no extra character was deleted. Add a tap test proving one-character deletion remains unchanged.
 
-- [ ] **Step 2: Verify RED on MuMu**
+- [x] **Step 2: Verify RED on MuMu**
 
 Build/install the test APK and run:
 `adb -s 127.0.0.1:16384 shell am instrument -w -e class com.android.inputmethod.latin.ivol.SwipeTypingTest#deleteSwipeDeletesWordThenSentence pro.ivol.keyboard.debug.test/androidx.test.runner.AndroidJUnitRunner`
 Expected: swipe leaves text unchanged or deletes only one character.
 
-- [ ] **Step 3: Add the Delete swipe events and input routing**
+- [x] **Step 3: Add the Delete swipe events and input routing**
 
 Add `CODE_DELETE_WORD_SWIPE = -16` and `CODE_DELETE_SENTENCE_SWIPE = -17` to `Constants` with printable-code names. In `InputLogic`, route both events through one unthrottled swipe-deletion method that preserves the existing composing/selection safeguards, uses `MAX_SENTENCE_LOOKBEHIND = 2048` for sentence deletion, calls `WordDeleteHelper.getSentenceDeletionLength`, updates stats and suggestions, and does not apply repeat throttling.
 
-- [ ] **Step 4: Implement the minimal PointerTracker state**
+- [x] **Step 4: Implement the minimal PointerTracker state**
 
 Arm Delete on DOWN. Intercept MOVE before the disabled/slide-off checks. At 25% key width emit `CODE_DELETE_WORD_SWIPE` and suppress ordinary Delete. At 125% total displacement emit `CODE_DELETE_SENTENCE_SWIPE`. Cancel deliberate rightward swipes. Leave tap and held-repeat paths unchanged.
 
-- [ ] **Step 5: Verify GREEN and regressions**
+- [x] **Step 5: Verify GREEN and regressions**
 
 Run both new tests plus `holdDeleteRemovesWholeWords` on MuMu, then `.\gradlew.bat testDebugUnitTest -q`.
 Expected: all pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 Commit with message `feat: add delete swipe word and sentence gestures`.
 

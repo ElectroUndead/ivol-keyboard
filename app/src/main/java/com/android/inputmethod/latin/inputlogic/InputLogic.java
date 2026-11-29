@@ -78,6 +78,8 @@ public final class InputLogic {
     private static final long WORD_DELETE_INTERVAL_MS = 250;
     // IVOL: how far back a held Delete looks for the word it is about to remove.
     private static final int MAX_WORD_LOOKBEHIND = 128;
+    // IVOL: how far back a Delete swipe looks for the sentence boundary.
+    private static final int MAX_SENTENCE_LOOKBEHIND = 2048;
 
     // TODO : Remove this member when we can.
     final LatinIME mLatinIME;
@@ -689,6 +691,16 @@ public final class InputLogic {
                 // Backspace is a functional key, but it affects the contents of the editor.
                 inputTransaction.setDidAffectContents();
                 break;
+            case Constants.CODE_DELETE_WORD_SWIPE:
+                // IVOL: a Delete swipe is a single deliberate gesture, not a key repeat, so it
+                // must never be swallowed by the repeat throttle.
+                deleteWordOnSwipe(inputTransaction, false /* isSentence */);
+                inputTransaction.setDidAffectContents();
+                break;
+            case Constants.CODE_DELETE_SENTENCE_SWIPE:
+                deleteWordOnSwipe(inputTransaction, true /* isSentence */);
+                inputTransaction.setDidAffectContents();
+                break;
             case Constants.CODE_SHIFT:
                 performRecapitalization(inputTransaction.mSettingsValues);
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
@@ -1273,6 +1285,18 @@ public final class InputLogic {
             return;
         }
         mLastWordDeleteTime = now;
+        deleteWordOnSwipe(inputTransaction, false /* isSentence */);
+    }
+
+    /**
+     * IVOL: removes a word, or the current sentence, for a directional Delete swipe.
+     *
+     * This holds the composing/selection safeguards shared with held Delete but deliberately has
+     * no repeat throttling: every swipe event is one user gesture and must take effect. Key repeat
+     * applies the throttle in {@link #deleteWordOnKeyRepeat} and then reuses this same path.
+     */
+    private void deleteWordOnSwipe(final InputTransaction inputTransaction,
+            final boolean isSentence) {
         // A word delete invalidates both compensating affordances: the swiped word that a single
         // backspace would have removed, and the typed word an autocorrection would revert to.
         mLastCommittedGestureWord = null;
@@ -1308,9 +1332,11 @@ public final class InputLogic {
             return;
         }
 
-        final CharSequence textBeforeCursor =
-                mConnection.getTextBeforeCursor(MAX_WORD_LOOKBEHIND, 0);
-        final int deletionLength = WordDeleteHelper.getWordDeletionLength(textBeforeCursor);
+        final CharSequence textBeforeCursor = mConnection.getTextBeforeCursor(
+                isSentence ? MAX_SENTENCE_LOOKBEHIND : MAX_WORD_LOOKBEHIND, 0);
+        final int deletionLength = isSentence
+                ? WordDeleteHelper.getSentenceDeletionLength(textBeforeCursor)
+                : WordDeleteHelper.getWordDeletionLength(textBeforeCursor);
         if (deletionLength <= 0) {
             return;
         }

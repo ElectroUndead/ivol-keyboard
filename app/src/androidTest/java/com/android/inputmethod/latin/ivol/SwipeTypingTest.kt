@@ -153,6 +153,113 @@ class SwipeTypingTest {
     }
 
     /**
+     * Drags left from Delete across both gesture thresholds, sampling the editor after each one.
+     * The MOVEs are dispatched individually instead of as one dense glide so a word-level delete
+     * can be observed before the sentence-level delete fires.
+     */
+    @Test
+    fun deleteSwipeDeletesWordThenSentence() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            val (keyboard, _) = waitForKeyboard(scenario)
+            val deleteKey = keyboard.sortedKeys.firstOrNull { it.code == Constants.CODE_DELETE }
+                ?: throw AssertionError("no Delete key on the current layout")
+
+            scenario.onActivity { activity ->
+                activity.editText.setText(FIELD_BEFORE_DELETE_SWIPE)
+                activity.editText.setSelection(activity.editText.text.length)
+            }
+            device.waitForIdle()
+            Thread.sleep(CLEAR_SETTLE_MS)
+
+            val at = stableKeyboardOffset()
+            val start = Point(at[0] + deleteKey.x + deleteKey.width / 2,
+                    at[1] + deleteKey.y + deleteKey.height / 2)
+            val wordX = start.x - (deleteKey.width * 0.30f).toInt()
+            val sentenceX = start.x - (deleteKey.width * 1.30f).toInt()
+            val downTime = SystemClock.uptimeMillis()
+            var eventTime = downTime
+            try {
+                dispatch(MotionEvent.ACTION_DOWN, start, at, downTime, downTime)
+                for (x in start.x - DELETE_SWIPE_STEP_PX downTo wordX step DELETE_SWIPE_STEP_PX) {
+                    eventTime += FRAME_MS
+                    dispatch(MotionEvent.ACTION_MOVE, Point(x, start.y), at, downTime, eventTime)
+                }
+                eventTime += FRAME_MS
+                dispatch(MotionEvent.ACTION_MOVE, Point(wordX, start.y), at, downTime, eventTime)
+                // Reading straight after the main-thread dispatch keeps the finger down well
+                // inside the key-repeat start timeout, so no held-Delete repeat can mask the
+                // word-level result.
+                val afterWord = readField(scenario)
+                Log.d(TAG, "delete word swipe: \"$FIELD_BEFORE_DELETE_SWIPE\" -> \"$afterWord\"")
+                assertEquals("word swipe did not remove the last word",
+                        FIELD_AFTER_DELETE_WORD, afterWord)
+
+                for (x in wordX - DELETE_SWIPE_STEP_PX downTo sentenceX step DELETE_SWIPE_STEP_PX) {
+                    eventTime += FRAME_MS
+                    dispatch(MotionEvent.ACTION_MOVE, Point(x, start.y), at, downTime, eventTime)
+                }
+                eventTime += FRAME_MS
+                dispatch(MotionEvent.ACTION_MOVE, Point(sentenceX, start.y), at, downTime,
+                        eventTime)
+                val afterSentence = readField(scenario)
+                Log.d(TAG, "delete sentence swipe: \"$afterWord\" -> \"$afterSentence\"")
+                assertEquals("sentence swipe did not remove the current sentence",
+                        FIELD_AFTER_DELETE_SENTENCE, afterSentence)
+            } finally {
+                dispatch(MotionEvent.ACTION_UP, Point(sentenceX, start.y), at, downTime,
+                        eventTime + FRAME_MS)
+            }
+
+            device.waitForIdle()
+            Thread.sleep(COMMIT_SETTLE_MS)
+            val afterRelease = readField(scenario)
+            capture("after_delete_swipe.png")
+            Log.d(TAG, "delete swipe release left \"$afterRelease\"")
+            assertEquals("releasing the swipe deleted an extra character",
+                    FIELD_AFTER_DELETE_SENTENCE, afterRelease)
+        }
+    }
+
+    /** A plain Delete tap must still remove exactly one character. */
+    @Test
+    fun deleteTapStillDeletesOneCharacter() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            val (keyboard, _) = waitForKeyboard(scenario)
+            val deleteKey = keyboard.sortedKeys.firstOrNull { it.code == Constants.CODE_DELETE }
+                ?: throw AssertionError("no Delete key on the current layout")
+
+            scenario.onActivity { activity ->
+                activity.editText.setText(FIELD_BEFORE_DELETE_TAP)
+                activity.editText.setSelection(activity.editText.text.length)
+            }
+            device.waitForIdle()
+            Thread.sleep(CLEAR_SETTLE_MS)
+
+            val at = stableKeyboardOffset()
+            val point = Point(at[0] + deleteKey.x + deleteKey.width / 2,
+                    at[1] + deleteKey.y + deleteKey.height / 2)
+            val downTime = SystemClock.uptimeMillis()
+            dispatch(MotionEvent.ACTION_DOWN, point, at, downTime, downTime)
+            dispatch(MotionEvent.ACTION_UP, point, at, downTime,
+                    SystemClock.uptimeMillis())
+
+            device.waitForIdle()
+            Thread.sleep(COMMIT_SETTLE_MS)
+            val remaining = readField(scenario)
+            capture("after_delete_tap.png")
+            Log.d(TAG, "delete tap: \"$FIELD_BEFORE_DELETE_TAP\" -> \"$remaining\"")
+            assertEquals("Delete tap no longer removes one character",
+                    FIELD_AFTER_DELETE_TAP, remaining)
+        }
+    }
+
+    /**
      * The top bar must carry one two-slot mic, the settings and emoji slots must be gone and
      * so must the old mic next to the space bar, because the space bar was widened by it.
      *
@@ -772,8 +879,16 @@ class SwipeTypingTest {
         val WORDS_LATIN = listOf("hello", "world", "keyboard", "typing", "swipe", "thanks")
         val WORDS_CYRILLIC = listOf("привет", "спасибо", "хорошо", "москва", "работа", "время")
         const val FIELD_BEFORE_HOLD = "hello world "
+        // The last sentence has two words so the sentence threshold has something to remove
+        // after the word threshold already took the final word.
+        const val FIELD_BEFORE_DELETE_SWIPE = "Hello world. Second sentence"
+        const val FIELD_AFTER_DELETE_WORD = "Hello world. Second"
+        const val FIELD_AFTER_DELETE_SENTENCE = "Hello world."
+        const val FIELD_BEFORE_DELETE_TAP = "abcde"
+        const val FIELD_AFTER_DELETE_TAP = "abcd"
         const val TAG = "SwipeTest"
         const val STEP_PX = 12f
+        const val DELETE_SWIPE_STEP_PX = 10
         const val FRAME_MS = 8L
         const val HOLD_MS = 700L
         const val COMMIT_SETTLE_MS = 1_200L
