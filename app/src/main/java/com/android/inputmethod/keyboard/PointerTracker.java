@@ -752,9 +752,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
             return true;
         }
         if (left < -(mIvolDeleteKeyWidth / 4)) {
-            // A deliberate rightward swipe is not a Delete gesture. Cancel it so no single
-            // character is deleted when the finger is lifted.
+            // A deliberate rightward swipe is not a Delete gesture. Cancel it completely: no
+            // character on release, and no held-Delete repeat from the timer started on DOWN.
             mIvolDeleteSwipeArmed = false;
+            sTimerProxy.cancelKeyTimersOf(this);
             cancelTrackingForAction();
             return true;
         }

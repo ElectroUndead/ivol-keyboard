@@ -260,6 +260,55 @@ class SwipeTypingTest {
     }
 
     /**
+     * A deliberate rightward swipe on Delete must cancel the whole gesture: no character on UP and
+     * no held-key word deletion from the repeat timer that DOWN started. The finger stays down past
+     * the repeat-start delay so a timer that was left running cannot hide behind a quick release.
+     */
+    @Test
+    fun deleteRightSwipeCancelsWithoutDeleteOrRepeat() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            val (keyboard, _) = waitForKeyboard(scenario)
+            val deleteKey = keyboard.sortedKeys.firstOrNull { it.code == Constants.CODE_DELETE }
+                ?: throw AssertionError("no Delete key on the current layout")
+
+            scenario.onActivity { activity ->
+                activity.editText.setText(FIELD_BEFORE_RIGHT_SWIPE)
+                activity.editText.setSelection(activity.editText.text.length)
+            }
+            device.waitForIdle()
+            Thread.sleep(CLEAR_SETTLE_MS)
+
+            val at = stableKeyboardOffset()
+            val start = Point(at[0] + deleteKey.x + deleteKey.width / 2,
+                    at[1] + deleteKey.y + deleteKey.height / 2)
+            val rightX = start.x + (deleteKey.width * 0.30f).toInt()
+            val downTime = SystemClock.uptimeMillis()
+            var eventTime = downTime
+            try {
+                dispatch(MotionEvent.ACTION_DOWN, start, at, downTime, downTime)
+                eventTime += FRAME_MS
+                dispatch(MotionEvent.ACTION_MOVE, Point(rightX, start.y), at, downTime, eventTime)
+                // Hold longer than the Delete repeat-start timeout while the finger is still down.
+                Thread.sleep(HOLD_MS)
+            } finally {
+                dispatch(MotionEvent.ACTION_UP, Point(rightX, start.y), at, downTime,
+                        SystemClock.uptimeMillis())
+            }
+
+            device.waitForIdle()
+            Thread.sleep(COMMIT_SETTLE_MS)
+            val remaining = readField(scenario)
+            capture("after_delete_right_swipe.png")
+            Log.d(TAG, "rightward Delete swipe left \"$remaining\"")
+            assertEquals("rightward Delete swipe deleted text",
+                    FIELD_BEFORE_RIGHT_SWIPE, remaining)
+        }
+    }
+
+    /**
      * The top bar must carry one two-slot mic, the settings and emoji slots must be gone and
      * so must the old mic next to the space bar, because the space bar was widened by it.
      *
@@ -886,6 +935,7 @@ class SwipeTypingTest {
         const val FIELD_AFTER_DELETE_SENTENCE = "Hello world."
         const val FIELD_BEFORE_DELETE_TAP = "abcde"
         const val FIELD_AFTER_DELETE_TAP = "abcd"
+        const val FIELD_BEFORE_RIGHT_SWIPE = "abcde"
         const val TAG = "SwipeTest"
         const val STEP_PX = 12f
         const val DELETE_SWIPE_STEP_PX = 10
