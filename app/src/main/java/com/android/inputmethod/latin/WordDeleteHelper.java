@@ -68,7 +68,10 @@ public final class WordDeleteHelper {
      *     so the separator whitespace after that boundary is removed too. Trailing whitespace,
      *     closing quotes and brackets, and the current sentence's own terminator at the cursor are
      *     decorations rather than boundaries and are skipped first. Only the last 2048 characters
-     *     are scanned; if no boundary is found, the word deletion length is used as the fallback.
+     *     of content are scanned, so trailing decorations do not shrink that window. With no
+     *     earlier boundary, deletion starts at the scan start: a short text is removed whole and a
+     *     long one loses its 2048-character window plus the trailing decorations. With no content
+     *     at all, the single character word fallback applies.
      */
     public static int getSentenceDeletionLength(final CharSequence textBeforeCursor) {
         if (textBeforeCursor == null || textBeforeCursor.length() == 0) {
@@ -79,13 +82,13 @@ public final class WordDeleteHelper {
         while (contentEnd > 0 && isSentenceDecoration(textBeforeCursor.charAt(contentEnd - 1))) {
             contentEnd--;
         }
-        final int scanStart = Math.max(0, length - MAX_SENTENCE_LOOKBEHIND);
+        final int scanStart = Math.max(0, contentEnd - MAX_SENTENCE_LOOKBEHIND);
         for (int i = contentEnd - 1; i >= scanStart; i--) {
             if (isSentenceTerminator(textBeforeCursor.charAt(i))) {
                 return length - i - 1;
             }
         }
-        return getWordDeletionLength(textBeforeCursor);
+        return contentEnd == 0 ? getWordDeletionLength(textBeforeCursor) : length - scanStart;
     }
 
     private static boolean isSentenceDecoration(final char c) {

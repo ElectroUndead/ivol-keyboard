@@ -125,15 +125,31 @@ public class WordDeleteHelperTest {
     }
 
     @Test
-    public void boundaryBeyondLookbehindFallsBackToWordDeletion() {
+    public void boundaryBeyondLookbehindDeletesTheWindowSuffix() {
         final String before = "X." + repeat('a', 2046) + " Y";
-        assertEquals(WordDeleteHelper.getWordDeletionLength(before),
-                WordDeleteHelper.getSentenceDeletionLength(before));
+        assertEquals(2048, WordDeleteHelper.getSentenceDeletionLength(before));
+        assertSentence(before, repeat('a', 2046) + " Y");
     }
 
     @Test
-    public void noBoundaryFallsBackToWordDeletion() {
-        assertEquals(5, WordDeleteHelper.getSentenceDeletionLength("Hello world"));
+    public void noBoundaryDeletesTheWholeAvailableSuffix() {
+        assertEquals(11, WordDeleteHelper.getSentenceDeletionLength("Hello world"));
+        assertEquals(12, WordDeleteHelper.getSentenceDeletionLength("Hello world."));
+        assertSentence("Hello world.", "Hello world.");
+    }
+
+    @Test
+    public void longNoBoundaryDeletesTheWindowPlusTrailingDecorations() {
+        final String before = repeat('a', 2049) + " \"";
+        assertEquals(2050, WordDeleteHelper.getSentenceDeletionLength(before));
+        assertSentence(before, repeat('a', 2048) + " \"");
+    }
+
+    @Test
+    public void trailingDecorationsDoNotShrinkTheContentWindow() {
+        final String before = "X." + repeat('a', 2047) + "   ";
+        assertEquals(2050, WordDeleteHelper.getSentenceDeletionLength(before));
+        assertSentence(before, repeat('a', 2047) + "   ");
     }
 
     private static void assertSentence(final String before, final String expectedDeletedSuffix) {
