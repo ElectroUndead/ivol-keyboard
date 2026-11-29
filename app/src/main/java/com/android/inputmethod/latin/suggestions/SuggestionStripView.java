@@ -161,8 +161,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         mToolbarMiddle = findViewById(R.id.ivol_tb_middle);
         mAiRow = findViewById(R.id.ivol_tb_ai_row);
         mLangRow = (android.widget.LinearLayout)findViewById(R.id.ivol_tb_lang_row);
-        for (final int id : new int[] { R.id.ivol_tb_logo, R.id.ivol_tb_ai,
-                R.id.ivol_tb_clipboard, R.id.ivol_tb_translate,
+        for (final int id : new int[] { R.id.ivol_tb_logo, R.id.ivol_tb_clipboard,
                 R.id.ivol_tb_ai_back, R.id.ivol_tb_ai_format, R.id.ivol_tb_ai_rewrite,
                 R.id.ivol_tb_ai_translate, R.id.ivol_tb_update, R.id.ivol_tb_select_all,
                 R.id.ivol_tb_undo }) {
@@ -194,8 +193,8 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             }
         });
         refreshUpdateButton();
-        // IVOL: long press on the wand (or any wand action) opens the AI settings.
-        for (final int id : new int[] { R.id.ivol_tb_ai, R.id.ivol_tb_ai_back,
+        // IVOL: long press on any wand action opens the AI settings.
+        for (final int id : new int[] { R.id.ivol_tb_ai_back,
                 R.id.ivol_tb_ai_format, R.id.ivol_tb_ai_rewrite, R.id.ivol_tb_ai_translate }) {
             findViewById(id).setOnLongClickListener(new View.OnLongClickListener() {
                 @Override
@@ -733,10 +732,10 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             }
             return;
         }
-        // IVOL: magic wand — the three actions appear right in this bar.
-        if (id == R.id.ivol_tb_ai || id == R.id.ivol_tb_ai_back) {
+        // IVOL: the hidden wand row returns to the regular toolbar.
+        if (id == R.id.ivol_tb_ai_back) {
             com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
-            setAiMode(id == R.id.ivol_tb_ai);
+            setAiMode(false);
             return;
         }
         if (id == R.id.ivol_tb_ai_format) {
@@ -775,14 +774,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                     | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
             getContext().startActivity(intent);
-            return;
-        }
-        if (id == R.id.ivol_tb_translate) {
-            final com.android.inputmethod.latin.LatinIME ime =
-                    com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
-            if (ime != null && com.android.inputmethod.latin.ivol.IvolTranslator.onButton(ime)) {
-                showLanguages(ime);
-            }
             return;
         }
         if (id == R.id.ivol_tb_logo) {
