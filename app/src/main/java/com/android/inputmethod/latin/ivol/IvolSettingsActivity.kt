@@ -264,6 +264,21 @@ class IvolSettingsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@IvolSettingsActivity).apply {
+                setText("Непрерывный ввод (свайп)")
+                setTextColor(cText)
+                textSize = 16f
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Switch(this@IvolSettingsActivity).apply {
+                isChecked = Settings.readGestureInputEnabled(dprefs, resources)
+                setOnCheckedChangeListener { _, on ->
+                    dprefs.edit().putBoolean(Settings.PREF_GESTURE_INPUT, on).apply()
+                }
+            })
+        }))
+        look.addView(cardOf(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@IvolSettingsActivity).apply {
                 setText("Вибрация при нажатии")
                 setTextColor(cText)
                 textSize = 16f

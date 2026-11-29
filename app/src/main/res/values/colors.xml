@@ -69,12 +69,12 @@
     <color name="auto_correct_color_lxx_dark">@color/ivol_t_text</color>
     <color name="typed_word_color_lxx_dark">@color/ivol_t_text</color>
     <color name="suggested_word_color_lxx_dark">@color/ivol_t_text</color>
-    <color name="gesture_trail_color_lxx_dark">#80CBC4</color>
+    <color name="gesture_trail_color_lxx_dark">@color/ivol_t_accent</color>
     <color name="sliding_key_input_preview_color_lxx_dark">#B380CBC4</color>
     <color name="key_background_lxx_dark">@color/ivol_t_key</color>
     <color name="key_background_pressed_lxx_dark">@color/ivol_t_key_pressed</color>
     <color name="suggested_word_background_selected_lxx_dark">@color/ivol_t_ripple</color>
-    <color name="gesture_floating_preview_color_lxx_dark">#E621272B</color>
+    <color name="gesture_floating_preview_color_lxx_dark">@color/ivol_t_popup_bg</color>
     <color name="emoji_tab_page_indicator_background_lxx_dark">@color/ivol_t_bg</color>
     <!-- Color resources for setup wizard and tutorial -->
     <color name="setup_background">#FFEBEBEB</color>
