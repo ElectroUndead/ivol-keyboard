@@ -63,6 +63,16 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         public final int mKeyRepeatInterval;
         public final int mLongPressShiftLockTimeout;
 
+        PointerTrackerParams() {
+            mKeySelectionByDraggingFinger = false;
+            mTouchNoiseThresholdTime = 0;
+            mTouchNoiseThresholdDistance = 0;
+            mSuppressKeyPreviewAfterBatchInputDuration = 0;
+            mKeyRepeatStartTimeout = 0;
+            mKeyRepeatInterval = 0;
+            mLongPressShiftLockTimeout = 0;
+        }
+
         public PointerTrackerParams(final TypedArray mainKeyboardViewAttr) {
             mKeySelectionByDraggingFinger = mainKeyboardViewAttr.getBoolean(
                     R.styleable.MainKeyboardView_keySelectionByDraggingFinger, false);

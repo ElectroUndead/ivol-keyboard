@@ -33,6 +33,9 @@ class GestureWeighting : public Weighting {
  public:
     static const GestureWeighting *getInstance() { return &sInstance; }
 
+    static int findKeyIdAndLayoutCodePoint(const ProximityInfo *const proximityInfo,
+            const int codePoint, int *const outLayoutCodePoint);
+
  protected:
     float getTerminalSpatialCost(const DicTraverseSession *const traverseSession,
             const DicNode *const dicNode) const override;
@@ -102,9 +105,6 @@ class GestureWeighting : public Weighting {
  private:
     DISALLOW_COPY_AND_ASSIGN(GestureWeighting);
     static const GestureWeighting sInstance;
-
-    static int findKeyIdForCodePoint(const ProximityInfo *const proximityInfo,
-            const int codePoint, int *const outBaseLowerCode);
 
     GestureWeighting() {}
     ~GestureWeighting() {}

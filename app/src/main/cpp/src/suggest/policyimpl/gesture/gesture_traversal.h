@@ -21,9 +21,11 @@
 #include "suggest/core/dicnode/dic_node.h"
 #include "suggest/core/dicnode/dic_node_vector.h"
 #include "suggest/core/layout/proximity_info_state.h"
+#include "suggest/core/layout/proximity_info_utils.h"
 #include "suggest/core/policy/traversal.h"
 #include "suggest/core/session/dic_traverse_session.h"
 #include "suggest/policyimpl/gesture/gesture_scoring_params.h"
+#include "suggest/policyimpl/gesture/gesture_weighting.h"
 
 namespace latinime {
 
@@ -32,7 +34,7 @@ class GestureTraversal : public Traversal {
     static const GestureTraversal *getInstance() { return &sInstance; }
 
     AK_FORCE_INLINE int getMaxPointerCount() const override {
-        return MAX_POINTER_COUNT_G;
+        return MAX_POINTER_COUNT;
     }
 
     AK_FORCE_INLINE bool allowsErrorCorrections(const DicNode *const dicNode) const override {
@@ -42,9 +44,6 @@ class GestureTraversal : public Traversal {
     AK_FORCE_INLINE bool isOmission(const DicTraverseSession *const traverseSession,
             const DicNode *const dicNode, const DicNode *const childDicNode,
             const bool allowsErrorCorrections) const override {
-        if (dicNode->isTerminalDicNode()) {
-            return false;
-        }
         return childDicNode->canBeIntentionalOmission();
     }
 
@@ -119,7 +118,15 @@ class GestureTraversal : public Traversal {
     AK_FORCE_INLINE bool isPossibleOmissionChildNode(
             const DicTraverseSession *const traverseSession, const DicNode *const parentDicNode,
             const DicNode *const dicNode) const override {
-        return dicNode->canBeIntentionalOmission();
+        int layoutCodePoint = NOT_A_CODE_POINT;
+        const int keyId = GestureWeighting::findKeyIdAndLayoutCodePoint(
+                traverseSession->getProximityInfo(), dicNode->getNodeCodePoint(), &layoutCodePoint);
+        if (keyId != NOT_AN_INDEX && layoutCodePoint == parentDicNode->getPrevCodePointG(0)) {
+            return true;
+        }
+        const ProximityType proximityType =
+                getProximityType(traverseSession, parentDicNode, dicNode);
+        return ProximityInfoUtils::isMatchOrProximityChar(proximityType);
     }
 
     AK_FORCE_INLINE bool isGoodToTraverseNextWord(

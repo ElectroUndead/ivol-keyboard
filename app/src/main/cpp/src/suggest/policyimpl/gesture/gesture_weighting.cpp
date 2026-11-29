@@ -30,17 +30,19 @@ namespace latinime {
 
 const GestureWeighting GestureWeighting::sInstance;
 
-/* static */ int GestureWeighting::findKeyIdForCodePoint(
+/* static */ int GestureWeighting::findKeyIdAndLayoutCodePoint(
         const ProximityInfo *const proximityInfo, const int codePoint,
-        int *const outBaseLowerCode) {
+        int *const outLayoutCodePoint) {
     const int lowerCode = CharUtils::toLowerCase(codePoint);
     const int baseLowerCode = CharUtils::toBaseCodePoint(lowerCode);
-    if (outBaseLowerCode) {
-        *outBaseLowerCode = baseLowerCode;
-    }
     int keyId = proximityInfo->getKeyIndexOf(lowerCode);
     if (keyId == NOT_AN_INDEX && baseLowerCode != lowerCode) {
         keyId = proximityInfo->getKeyIndexOf(baseLowerCode);
+    }
+    if (outLayoutCodePoint) {
+        const int resolvedCode = (keyId != NOT_AN_INDEX)
+                ? proximityInfo->getCodePointOf(keyId) : NOT_A_CODE_POINT;
+        *outLayoutCodePoint = (resolvedCode != NOT_A_CODE_POINT) ? resolvedCode : baseLowerCode;
     }
     return keyId;
 }
@@ -52,9 +54,8 @@ float GestureWeighting::getTerminalSpatialCost(
     if (n <= 0) {
         return 0.0f;
     }
-    int baseLowerCode = NOT_A_CODE_POINT;
-    const int keyId = findKeyIdForCodePoint(
-            traverseSession->getProximityInfo(), dicNode->getNodeCodePoint(), &baseLowerCode);
+    const int keyId = findKeyIdAndLayoutCodePoint(
+            traverseSession->getProximityInfo(), dicNode->getNodeCodePoint(), nullptr);
     if (keyId == NOT_AN_INDEX) {
         return 0.5f;
     }
@@ -64,9 +65,6 @@ float GestureWeighting::getTerminalSpatialCost(
 
 float GestureWeighting::getOmissionCost(
         const DicNode *const parentDicNode, const DicNode *const dicNode) const {
-    if (parentDicNode && parentDicNode->canBeIntentionalOmission()) {
-        return GestureScoringParams::INTENTIONAL_OMISSION_COST;
-    }
     return GestureScoringParams::INTENTIONAL_OMISSION_COST;
 }
 
@@ -80,9 +78,9 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
         return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
     }
 
-    int baseLowerCode = NOT_A_CODE_POINT;
-    const int keyId = findKeyIdForCodePoint(
-            proximityInfo, dicNode->getNodeCodePoint(), &baseLowerCode);
+    int layoutCodePoint = NOT_A_CODE_POINT;
+    const int keyId = findKeyIdAndLayoutCodePoint(
+            proximityInfo, dicNode->getNodeCodePoint(), &layoutCodePoint);
     if (keyId == NOT_AN_INDEX) {
         return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
     }
@@ -98,7 +96,7 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
         inputStateG->mNeedsToUpdateInputStateG = true;
         inputStateG->mPointerId = 0;
         inputStateG->mInputIndex = 1;
-        inputStateG->mPrevCodePoint = baseLowerCode;
+        inputStateG->mPrevCodePoint = layoutCodePoint;
         inputStateG->mTerminalDiffCost = 0.0f;
         inputStateG->mRawLength = 0.0f;
         inputStateG->mDoubleLetterLevel = NOT_A_DOUBLE_LETTER;
@@ -118,7 +116,7 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
     DoubleLetterLevel bestDoubleLevel = NOT_A_DOUBLE_LETTER;
 
     const int prevCodePoint = dicNode->getPrevCodePointG(0);
-    if (baseLowerCode == prevCodePoint) {
+    if (layoutCodePoint == prevCodePoint) {
         const DoubleLetterLevel dll = pInfoState->getDoubleLetterLevel(std::max(0, startIndex - 1));
         if (dll == A_STRONG_DOUBLE_LETTER) {
             bestCost = GestureScoringParams::STRONG_DOUBLE_LETTER_COST;
@@ -216,7 +214,7 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
     inputStateG->mNeedsToUpdateInputStateG = true;
     inputStateG->mPointerId = 0;
     inputStateG->mInputIndex = static_cast<int16_t>(bestNextIndex);
-    inputStateG->mPrevCodePoint = baseLowerCode;
+    inputStateG->mPrevCodePoint = layoutCodePoint;
     inputStateG->mTerminalDiffCost = 0.0f;
     inputStateG->mRawLength = 0.0f;
     inputStateG->mDoubleLetterLevel = bestDoubleLevel;
@@ -225,8 +223,10 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
 
 float GestureWeighting::getCompletionCost(
         const DicTraverseSession *const traverseSession, const DicNode *const dicNode) const {
-    const int baseLowerCode = CharUtils::toBaseLowerCase(dicNode->getNodeCodePoint());
-    if (baseLowerCode == dicNode->getPrevCodePointG(0)) {
+    int layoutCodePoint = NOT_A_CODE_POINT;
+    const int keyId = findKeyIdAndLayoutCodePoint(
+            traverseSession->getProximityInfo(), dicNode->getNodeCodePoint(), &layoutCodePoint);
+    if (keyId != NOT_AN_INDEX && layoutCodePoint == dicNode->getPrevCodePointG(0)) {
         return GestureScoringParams::DOUBLE_LETTER_COMPLETION_COST;
     }
     return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
@@ -260,11 +260,6 @@ float GestureWeighting::getTerminalLanguageCost(const DicTraverseSession *const 
 ErrorTypeUtils::ErrorType GestureWeighting::getErrorType(const CorrectionType correctionType,
         const DicTraverseSession *const traverseSession, const DicNode *const parentDicNode,
         const DicNode *const dicNode) const {
-    switch (correctionType) {
-        case CT_OMISSION:
-            return ErrorTypeUtils::INTENTIONAL_OMISSION;
-        default:
-            return ErrorTypeUtils::NOT_AN_ERROR;
-    }
+    return ErrorTypeUtils::NOT_AN_ERROR;
 }
 } // namespace latinime

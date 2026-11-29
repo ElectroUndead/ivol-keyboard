@@ -29,6 +29,7 @@ import android.content.DialogInterface;
 import android.content.DialogInterface.OnClickListener;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -614,6 +615,8 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
             mIvolLiveHandler.removeCallbacks(mIvolLiveRebuild);
             mIvolLiveHandler.postDelayed(mIvolLiveRebuild, 60);
         });
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .registerOnSharedPreferenceChangeListener(mDefaultPrefsListener);
 
         mHandler.onCreate();
 
@@ -768,6 +771,9 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         com.android.inputmethod.latin.ivol.ClipboardHistory.shutdown();
         com.android.inputmethod.latin.ivol.IvolTranslator.release();
         mDictionaryFacilitator.closeDictionaries();
+        mIvolLiveHandler.removeCallbacksAndMessages(null);
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .unregisterOnSharedPreferenceChangeListener(mDefaultPrefsListener);
         mSettings.onDestroy();
         unregisterReceiver(mHideSoftInputReceiver);
         unregisterReceiver(mRingerModeChangeReceiver);
@@ -858,6 +864,27 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     private final android.os.Handler mIvolLiveHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mIvolLiveRebuild = this::ivolRebuildLive;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mDefaultPrefsListener =
+            (prefs, key) -> {
+                if (Settings.PREF_GESTURE_INPUT.equals(key)
+                        || Settings.PREF_GESTURE_PREVIEW_TRAIL.equals(key)
+                        || Settings.PREF_GESTURE_FLOATING_PREVIEW_TEXT.equals(key)) {
+                    // Run after Settings.onSharedPreferenceChanged updates mSettings.getCurrent().
+                    mIvolLiveHandler.post(this::ivolApplyGestureSettings);
+                }
+            };
+
+    private void ivolApplyGestureSettings() {
+        final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        final SettingsValues currentSettingsValues = mSettings.getCurrent();
+        if (mainKeyboardView == null || currentSettingsValues == null) {
+            return;
+        }
+        mainKeyboardView.setGestureHandlingEnabledByUser(
+                currentSettingsValues.mGestureInputEnabled,
+                currentSettingsValues.mGestureTrailEnabled,
+                currentSettingsValues.mGestureFloatingPreviewTextEnabled);
+    }
 
     /** IVOL: re-create the keyboard view with the new look settings while it is visible. */
     private void ivolRebuildLive() {
@@ -872,6 +899,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         if (mKeyboardSwitcher.getMainKeyboardView() != null) {
             mKeyboardSwitcher.loadKeyboard(editorInfo, mSettings.getCurrent(),
                     getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+            ivolApplyGestureSettings();
         }
     }
 

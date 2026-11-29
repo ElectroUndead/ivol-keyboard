@@ -18,6 +18,7 @@
 #define LATINIME_GESTURE_SCORING_H
 
 #include <algorithm>
+#include <cmath>
 
 #include "defines.h"
 #include "suggest/core/dictionary/error_type_utils.h"
@@ -54,7 +55,12 @@ class GestureScoring : public Scoring {
         if (hasProbabilityZero) {
             score -= GestureScoringParams::ZERO_PROB_PENALTY;
         }
-        return static_cast<int>(score * SUGGEST_INTERFACE_OUTPUT_SCALE);
+        const double scaledScore = static_cast<double>(score) * SUGGEST_INTERFACE_OUTPUT_SCALE;
+        if (std::isnan(scaledScore)) {
+            return S_INT_MIN;
+        }
+        return static_cast<int>(std::clamp(scaledScore,
+                static_cast<double>(S_INT_MIN), static_cast<double>(S_INT_MAX)));
     }
 
     AK_FORCE_INLINE float getDoubleLetterDemotionDistanceCost(
