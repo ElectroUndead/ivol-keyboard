@@ -969,6 +969,8 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         super.onStartInputView(editorInfo, restarting);
         // IVOL: light up the clipboard button if something was copied a moment ago.
         com.android.inputmethod.latin.ivol.ClipboardHistory.checkFresh();
+        // IVOL (experimental): AI suggestions row for the new field.
+        com.android.inputmethod.latin.ivol.IvolAiSuggest.onStartInput(this);
 
         mDictionaryFacilitator.onStartInput();
         // Switch to the null consumer to handle cases leading to early exit below, for which we
@@ -1186,6 +1188,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         super.onWindowHidden();
         com.android.inputmethod.latin.ivol.GigaAmVoice.cancel();
         com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
+        com.android.inputmethod.latin.ivol.IvolAiSuggest.onHidden();
         // IVOL: save learned words so frequent words survive process kills / reinstalls.
         mDictionaryFacilitator.ivolFlushUserHistory();
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
@@ -1243,6 +1246,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
                         settingsValues)) {
             mKeyboardSwitcher.requestUpdatingShiftState(getCurrentAutoCapsState(),
                     getCurrentRecapitalizeState());
+        }
+        // IVOL (experimental): text or cursor changed -> ask the AI model after a pause.
+        if (isInputViewShown()) {
+            com.android.inputmethod.latin.ivol.IvolAiSuggest.onTextChanged(this);
         }
     }
 
@@ -1352,7 +1359,8 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         }
         final int suggestionsHeight = (!mKeyboardSwitcher.isShowingEmojiPalettes()
                 && mSuggestionStripView.getVisibility() == View.VISIBLE)
-                ? mSuggestionStripView.getHeight() : 0;
+                ? mSuggestionStripView.getHeight()
+                        + com.android.inputmethod.latin.ivol.IvolAiSuggestView.visibleHeight() : 0;
         final int visibleTopY = inputHeight - visibleKeyboardView.getHeight() - suggestionsHeight;
         mSuggestionStripView.setMoreSuggestionsHeight(visibleTopY);
         // Need to set expanded touchable region only if a keyboard view is being shown.

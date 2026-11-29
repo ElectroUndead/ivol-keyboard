@@ -64,7 +64,9 @@ object GigaAmVoice {
     }
 
     const val ENGINE_GIGAAM = "gigaam"
+    const val ENGINE_GIGAAM4 = "gigaam4"
     const val ENGINE_FLUID = "fluid"
+    const val MODEL_NAME_V4 = "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28"
     private const val PREF_ENGINE = "voice_engine"
 
     @JvmField val ENGINES = listOf(
@@ -77,6 +79,19 @@ object GigaAmVoice {
                 ModelFile("decoder.onnx", 4_600_132, "38fc7475443ea2a26f63211ca350f73ac50fff824ab7a3876ee2bd610c53bbc4"),
                 ModelFile("joiner.onnx", 2_712_896, "602ff7017a93311aad34df1437c8d7f49911353c13d6eae7a6ee7b041339465c"),
                 ModelFile("tokens.txt", 13_354, null),
+            ),
+            "encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt",
+        ),
+        // Unofficial sherpa-onnx conversion of GigaAM-v4 (MIT), same format as v3, pinned revision.
+        Engine(
+            ENGINE_GIGAAM4, "GigaAM v4 (Сбер)", "Русский + английский, экспериментальная",
+            "gigaam4/$MODEL_NAME_V4",
+            "https://huggingface.co/Dmitriy-yiu/$MODEL_NAME_V4/resolve/c31066d47cb52bca492b1f770c087fe95cdbe913/",
+            listOf(
+                ModelFile("encoder.int8.onnx", 240_077_125, "fb46dc31e87e4984dae9a2505dceb2cb9bf7b45dc12992dd09425dc0a773ce9d"),
+                ModelFile("decoder.onnx", 4_600_143, "af4b2b18119edd8886f7f1707e425fdf6d33b04fecee10694946c097b75073d2"),
+                ModelFile("joiner.onnx", 2_712_927, "5dd00da87105cefba92ee239a04d6e1fdb8b22c3e8240223aa435da732828aee"),
+                ModelFile("tokens.txt", 9_982, "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923"),
             ),
             "encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt",
         ),

@@ -232,6 +232,7 @@ class IvolSettingsActivity : Activity() {
         buildVoice(root)
         buildLanguages(root)
         buildAi(root)
+        buildExperimental(root)
         if (!updatesFirst) buildUpdates(root, false)
 
         root.addView(button("Расширенные настройки", false) {
@@ -323,6 +324,69 @@ class IvolSettingsActivity : Activity() {
             })
             wand.addView(cardOf(b))
         }
+    }
+
+    // ---------------- Experimental: live AI suggestions ----------------
+
+    private fun buildExperimental(root: LinearLayout) {
+        val ap = IvolAiPrefs.prefs(this)
+        val body = section(root, "Экспериментальное").body
+        body.addView(note("Подсказки от модели из «Подключение модели». Появляются строкой над " +
+            "словами после короткой паузы в наборе. Каждая подсказка — запрос к серверу, " +
+            "поэтому выбери быструю модель без размышлений."))
+
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun toggle(title: String, hint: String, key: String) {
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+                addView(LinearLayout(this@IvolSettingsActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@IvolSettingsActivity).apply {
+                        text = title; setTextColor(cText); textSize = 16f
+                    })
+                    addView(TextView(this@IvolSettingsActivity).apply {
+                        text = hint; setTextColor(sub); textSize = 13f
+                    })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Switch(this@IvolSettingsActivity).apply {
+                    isChecked = ap.getBoolean(key, false)
+                    setOnCheckedChangeListener { _, on -> ap.edit().putBoolean(key, on).apply() }
+                })
+            })
+        }
+        toggle("Слова от нейросети", "Три следующих слова — строкой над подсказками", IvolAiPrefs.KEY_SUGGEST_WORDS)
+        toggle("Продолжение фразы", "Веди пальцем по словам — вставятся выбранные; ✦ — вся фраза",
+            IvolAiPrefs.KEY_SUGGEST_PHRASE)
+
+        box.addView(label("Модель для подсказок"))
+        val modelField = field(ap.getString(IvolAiPrefs.KEY_SUGGEST_MODEL, "")!!,
+            "пусто — как у волшебной палочки",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) {
+            ap.edit().putString(IvolAiPrefs.KEY_SUGGEST_MODEL, it.trim()).apply()
+        }
+        box.addView(modelField)
+        box.addView(smallButton("Выбрать модель с сервера") { pickModel(modelField) })
+        box.addView(note("Размышления для подсказок не отправляются.", 0))
+        body.addView(cardOf(box))
+
+        val pb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pb.addView(TextView(this).apply {
+            text = "Промт подсказок"; setTextColor(cText); textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+        })
+        val promptField = field(IvolAiPrefs.suggestPrompt(this), IvolAiPrefs.DEFAULT_SUGGEST_PROMPT,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, multiLine = true) {
+            ap.edit().putString(IvolAiPrefs.KEY_SUGGEST_PROMPT, it).apply()
+        }
+        pb.addView(promptField)
+        pb.addView(smallButton("Вернуть промт по умолчанию") {
+            ap.edit().remove(IvolAiPrefs.KEY_SUGGEST_PROMPT).apply()
+            promptField.setText(IvolAiPrefs.DEFAULT_SUGGEST_PROMPT)
+        })
+        pb.addView(note("Модель должна вернуть JSON: {\"words\":[…],\"phrase\":\"…\"}.", 0))
+        body.addView(cardOf(pb))
     }
 
     // ---------------- Voice input model ----------------

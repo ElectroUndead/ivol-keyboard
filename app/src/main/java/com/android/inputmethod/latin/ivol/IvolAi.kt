@@ -26,6 +26,7 @@ object IvolAi {
     private const val MAX_CHARS = 8000
     private const val CONNECT_TIMEOUT = 15000
     private const val READ_TIMEOUT = 120000
+    private const val QUICK_READ_TIMEOUT = 20000
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -107,10 +108,14 @@ object IvolAi {
         }.start()
     }
 
+    /** Short blocking call for live suggestions: no reasoning, short timeouts. */
+    @JvmStatic fun quickChat(base: String, key: String, model: String, systemPrompt: String, userText: String): String =
+        chat(base, key, model, "", systemPrompt, userText, QUICK_READ_TIMEOUT)
+
     /** POST {base}/chat/completions, returns the assistant message. Blocking. */
     private fun chat(
         base: String, key: String, model: String, reasoning: String,
-        systemPrompt: String, userText: String,
+        systemPrompt: String, userText: String, readTimeout: Int = READ_TIMEOUT,
     ): String {
         val body = JSONObject()
         body.put("model", model)
@@ -118,7 +123,7 @@ object IvolAi {
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
             .put(JSONObject().put("role", "user").put("content", userText)))
         if (reasoning.isNotEmpty()) body.put("reasoning_effort", reasoning)
-        val json = post(base + "/chat/completions", key, body.toString())
+        val json = request(base + "/chat/completions", key, body.toString(), readTimeout)
         val choices = json.optJSONArray("choices")
         if (choices == null || choices.length() == 0) throw IllegalStateException(errorOf(json))
         val msg = choices.getJSONObject(0).optJSONObject("message")
@@ -164,12 +169,12 @@ object IvolAi {
 
     private fun post(url: String, key: String, body: String): JSONObject = request(url, key, body)
 
-    private fun request(url: String, key: String, body: String?): JSONObject {
+    private fun request(url: String, key: String, body: String?, readTimeout: Int = READ_TIMEOUT): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = if (body == null) "GET" else "POST"
             c.connectTimeout = CONNECT_TIMEOUT
-            c.readTimeout = READ_TIMEOUT
+            c.readTimeout = readTimeout
             c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Accept", "application/json")
             if (body != null) {

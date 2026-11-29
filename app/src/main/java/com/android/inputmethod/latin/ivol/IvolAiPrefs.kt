@@ -100,6 +100,36 @@ object IvolAiPrefs {
     @JvmStatic fun isConfigured(ctx: Context): Boolean =
         baseUrl(ctx).isNotEmpty() && apiKey(ctx).isNotEmpty() && model(ctx).isNotEmpty()
 
+    // ---- Experimental: live AI suggestions (row above the suggestion strip) ----
+    const val KEY_SUGGEST_WORDS = "suggest_words"
+    const val KEY_SUGGEST_PHRASE = "suggest_phrase"
+    const val KEY_SUGGEST_MODEL = "suggest_model"
+    const val KEY_SUGGEST_PROMPT = "suggest_prompt"
+
+    const val DEFAULT_SUGGEST_PROMPT =
+        "Ты — автодополнение в клавиатуре телефона. Пользователь присылает текст, который он " +
+            "набирает (это текст до курсора). Предскажи продолжение на том же языке и в том же стиле. " +
+            "Если последнее слово не дописано — words дописывают его целиком, phrase начинается с " +
+            "дописанного слова. Иначе words — три самых вероятных следующих слова, phrase — " +
+            "естественное продолжение фразы на 3–8 слов. Не повторяй уже написанный текст. " +
+            "Ответь ТОЛЬКО JSON без пояснений: {\"words\":[\"…\",\"…\",\"…\"],\"phrase\":\"…\"}"
+
+    @JvmStatic fun suggestWords(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SUGGEST_WORDS, false)
+
+    @JvmStatic fun suggestPhrase(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SUGGEST_PHRASE, false)
+
+    /** Model for suggestions; empty = the wand model. */
+    @JvmStatic fun suggestModel(ctx: Context): String =
+        prefs(ctx).getString(KEY_SUGGEST_MODEL, "")!!.trim().ifEmpty { model(ctx) }
+
+    @JvmStatic fun suggestPrompt(ctx: Context): String {
+        val saved = prefs(ctx).getString(KEY_SUGGEST_PROMPT, null)
+        return if (saved.isNullOrBlank()) DEFAULT_SUGGEST_PROMPT else saved
+    }
+
+    @JvmStatic fun isSuggestConfigured(ctx: Context): Boolean =
+        baseUrl(ctx).isNotEmpty() && apiKey(ctx).isNotEmpty() && suggestModel(ctx).isNotEmpty()
+
     @JvmStatic fun reasoningLabel(ctx: Context): String {
         val v = reasoning(ctx)
         val i = REASONING_VALUES.indexOf(v)

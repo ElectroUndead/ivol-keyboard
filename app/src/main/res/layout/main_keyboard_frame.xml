@@ -25,6 +25,14 @@
     android:layout_gravity="bottom"
     android:orientation="vertical" >
 
+    <!-- IVOL (experimental): AI words / phrase row above the suggestion strip. -->
+    <com.android.inputmethod.latin.ivol.IvolAiSuggestView
+        android:id="@+id/ivol_ai_suggest"
+        android:layoutDirection="ltr"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
     <!-- To ensure that key preview popup is correctly placed when the current system locale is
          one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
     <com.android.inputmethod.latin.suggestions.SuggestionStripView
