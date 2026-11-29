@@ -33,6 +33,7 @@ android {
         versionCode = 19
         versionName = "0.8.0"
         ndk { abiFilters += listOf("arm64-v8a") }
+        resValue("string", "authority", "$applicationId.dictionarypack")
         // Public builds ship with empty AI settings; the user fills them in the app.
         buildConfigField("String", "IVOL_AI_BASE_URL", "\"\"")
         buildConfigField("String", "IVOL_AI_API_KEY", "\"\"")
@@ -54,6 +55,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            resValue("string", "authority", "${defaultConfig.applicationId}$applicationIdSuffix.dictionarypack")
             // Local developer defaults for the magic wand, debug only: a release APK is
             // published to everyone and must never carry anybody's API key.
             buildConfigField("String", "IVOL_AI_BASE_URL", "\"${aiDefault("ivol.ai.baseUrl")}\"")
