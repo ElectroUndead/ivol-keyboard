@@ -21,6 +21,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.PorterDuff
 import android.graphics.drawable.Drawable
@@ -262,7 +265,18 @@ class SwipeTypingTest {
             assertTrue("no live voice button in the top bar", liveWidth > 0 && liveHeight > 0)
             Log.d(TAG, "live voice button ${liveWidth}x${liveHeight}px, uiMode=$nightMode")
 
-            val shortHeight = Math.round(36 * targetContext.resources.displayMetrics.density)
+            val density = targetContext.resources.displayMetrics.density
+            val shortHeight = Math.round(36 * density)
+            val compactHeight = Math.round(24 * density)
+            val heightPxList = listOf(liveHeight, shortHeight, compactHeight).distinct()
+            Log.d(TAG, "panel heights px=$heightPxList dp=" +
+                    heightPxList.map { String.format("%.1f", it / density) } +
+                    " (live=${liveHeight}px, 36dp=$shortHeight, 24dp=$compactHeight)")
+            assertTrue("compact height must be at least 2dp shorter than live height",
+                liveHeight - compactHeight >= Math.round(2 * density))
+            assertTrue("compact height must differ from the 36dp case",
+                compactHeight != shortHeight)
+
             val states = listOf("default", "pressed", "selected")
             for (uiMode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
                 val configuration = Configuration(targetContext.resources.configuration)
@@ -270,30 +284,57 @@ class SwipeTypingTest {
                     (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or uiMode
                 val context = targetContext.createConfigurationContext(configuration)
                 val theme = if (uiMode == Configuration.UI_MODE_NIGHT_YES) "night" else "day"
+                val expectedFill = mapOf(
+                    "default" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_key),
+                    "pressed" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_key_pressed),
+                    "selected" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_accent)
+                )
 
-                for (heightPx in listOf(liveHeight, shortHeight)) {
-                    val button = ImageButton(context)
-                    button.setBackgroundResource(
-                        com.android.inputmethod.latin.R.drawable.ivol_toolbar_voice_bg)
-                    button.measure(
-                        View.MeasureSpec.makeMeasureSpec(liveWidth, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+                for (heightPx in heightPxList) {
+                    // A second button reproduces the MuMu setter coupling: clearing selected also
+                    // clears pressed. A guard that assigns isPressed before isSelected would
+                    // silently measure the default state on such a ROM.
+                    val buttons = listOf(
+                        ImageButton(context),
+                        object : ImageButton(context) {
+                            override fun setSelected(selected: Boolean) {
+                                super.setSelected(selected)
+                                if (!selected) super.setPressed(false)
+                            }
+                        }
                     )
-                    button.layout(0, 0, button.measuredWidth, button.measuredHeight)
-                    button.background.setBounds(0, 0, button.measuredWidth, button.measuredHeight)
-
-                    for (state in states) {
-                        button.isPressed = state == "pressed"
-                        button.isSelected = state == "selected"
-                        button.refreshDrawableState()
-                        val span = visibleSpanPx(
-                            button.background, button.measuredWidth, button.measuredHeight)
-                        Log.d(TAG, "voice panel $theme h=${heightPx} $state span=$span/$liveWidth")
-                        assertTrue(
-                            "voice panel $theme $state @${heightPx}px spans only $span of " +
-                                "$liveWidth px (need 90%)",
-                            span >= liveWidth * 9 / 10
+                    for ((index, button) in buttons.withIndex()) {
+                        val label = if (index == 0) "plain" else "coupled"
+                        button.setBackgroundResource(
+                            com.android.inputmethod.latin.R.drawable.ivol_toolbar_voice_bg)
+                        button.measure(
+                            View.MeasureSpec.makeMeasureSpec(liveWidth, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
                         )
+                        button.layout(0, 0, button.measuredWidth, button.measuredHeight)
+                        button.background.setBounds(
+                            0, 0, button.measuredWidth, button.measuredHeight)
+
+                        for (state in states) {
+                            applyPanelState(button, state)
+                            assertEquals("$label $theme $state pressed flag",
+                                state == "pressed", button.isPressed)
+                            assertEquals("$label $theme $state selected flag",
+                                state == "selected", button.isSelected)
+                            val span = visibleSpanPx(
+                                button.background, button.measuredWidth, button.measuredHeight,
+                                expectedFill[state]!!)
+                            Log.d(TAG, "voice panel $label $theme h=${heightPx} $state " +
+                                    "span=$span/$liveWidth")
+                            assertTrue(
+                                "voice panel $label $theme $state @${heightPx}px spans only " +
+                                    "$span of $liveWidth px (need 90%)",
+                                span >= liveWidth * 9 / 10
+                            )
+                        }
                     }
                 }
             }
@@ -309,6 +350,36 @@ class SwipeTypingTest {
                 setVoiceStateOnMainThread(view, "default")
             }
         }
+    }
+
+    /**
+     * The span guard must count the expected state fill, not any opaque pixel: a full-width
+     * shadow behind a narrow fill would otherwise make a shrunken panel look full-size.
+     */
+    @Test
+    fun visibleSpanIgnoresFullWidthShadow() {
+        val width = 200
+        val height = 64
+        val fillLeft = 40
+        val fillWidth = 50
+        val expectedFill = Color.argb(255, 0x50, 0x64, 0xFF)
+        val background = object : Drawable() {
+            private val paint = Paint()
+            override fun draw(canvas: Canvas) {
+                val top = (height / 2 - 8).toFloat()
+                val bottom = (height / 2 + 8).toFloat()
+                paint.color = Color.argb(255, 0xC2, 0xC8, 0xCF) // day shadow token
+                canvas.drawRect(0f, top, width.toFloat(), bottom, paint)
+                paint.color = expectedFill
+                canvas.drawRect(fillLeft.toFloat(), top, (fillLeft + fillWidth).toFloat(), bottom, paint)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+            override fun getOpacity(): Int = PixelFormat.OPAQUE
+        }
+        val span = visibleSpanPx(background, width, height, expectedFill)
+        Log.d(TAG, "synthetic full-width shadow span=$span of $width, fill=$fillWidth")
+        assertEquals("full-width shadow counted as panel fill", fillWidth, span)
     }
 
     /**
@@ -497,8 +568,14 @@ class SwipeTypingTest {
 
     private fun hex(color: Int) = String.format("#%08X", color)
 
-    /** Draws a background into a bitmap and counts opaque pixels across its centerline. */
-    private fun visibleSpanPx(background: Drawable, width: Int, height: Int): Int {
+    /**
+     * Draws a background into a bitmap and counts pixels matching the expected state fill along
+     * its centerline. Counting any opaque pixel would let a full-width shadow mask a shrunken
+     * panel, so only the resolved fill token counts.
+     */
+    private fun visibleSpanPx(
+        background: Drawable, width: Int, height: Int, expectedFill: Int
+    ): Int {
         background.setBounds(0, 0, width, height)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
@@ -508,7 +585,7 @@ class SwipeTypingTest {
             var first = -1
             var last = -1
             for (x in 0 until width) {
-                if (Color.alpha(bitmap.getPixel(x, y)) != 0) {
+                if (bitmap.getPixel(x, y) == expectedFill) {
                     if (first < 0) first = x
                     last = x
                 }
