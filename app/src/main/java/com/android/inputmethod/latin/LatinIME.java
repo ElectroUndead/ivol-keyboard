@@ -610,6 +610,13 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         com.android.inputmethod.latin.ivol.GigaAmVoice.attach(this);
         com.android.inputmethod.latin.ivol.ClipboardHistory.init(this);
         com.android.inputmethod.latin.ivol.IvolPrefs.init(this);
+        // IVOL: keep vendor force dark off the whole IME window (strip, key preview, emoji panel).
+        try {
+            com.android.inputmethod.latin.ivol.IvolTheme.disableForceDark(
+                    getWindow().getWindow().getDecorView());
+        } catch (final RuntimeException e) {
+            Log.w(TAG, "Unable to disable force dark on the IME window", e);
+        }
         // IVOL: live preview — rebuild the visible keyboard while settings sliders move.
         com.android.inputmethod.latin.ivol.IvolPrefs.setOnChange(() -> {
             mIvolLiveHandler.removeCallbacks(mIvolLiveRebuild);

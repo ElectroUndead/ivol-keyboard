@@ -128,6 +128,8 @@ public class KeyboardView extends View {
 
     public KeyboardView(final Context context, final AttributeSet attrs, final int defStyle) {
         super(context, attrs, defStyle);
+        // IVOL: vendor force dark would recolor our own dark key fills (light-on-light text).
+        com.android.inputmethod.latin.ivol.IvolTheme.disableForceDark(this);
 
         final TypedArray keyboardViewAttr = context.obtainStyledAttributes(attrs,
                 R.styleable.KeyboardView, defStyle, R.style.KeyboardView);
