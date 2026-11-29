@@ -40,7 +40,14 @@ class GestureScoringParams {
     static constexpr float CORNER_ANCHOR_BONUS = 0.16f;
     static constexpr float STRAIGHT_PASS_PENALTY = 0.10f;
 
-    static constexpr float BASE_SKIP_POINT_COST = 0.18f;
+    // A flat cost per sampled point that the path passes over penalises the *word length*
+    // instead of the skip itself: a stroke is sampled into far more points than it has
+    // letters (a 5-letter swipe yields ~34 sampled points), so a longer word consumes more
+    // points and pays less. Measured on the gesture harness this favoured absurdly long
+    // candidates (world -> writings, keyboard -> jitterbuggers): turning the flat part off
+    // lifted top-1 from 82/135 to 111/135 while the probability-weighted part below keeps
+    // the real signal, since passing over a probable key is what has to stay expensive.
+    static constexpr float BASE_SKIP_POINT_COST = 0.0f;
     static constexpr float SKIP_LOGPROB_WEIGHT = 0.35f;
     static constexpr float MAX_SKIP_PENALTY = 4.5f;
 

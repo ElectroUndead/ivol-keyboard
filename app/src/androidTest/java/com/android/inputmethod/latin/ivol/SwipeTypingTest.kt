@@ -57,23 +57,36 @@ class SwipeTypingTest {
             val (keyboard, offset) = waitForKeyboard()
             Log.d(TAG, "offset=${offset[0]},${offset[1]}")
 
-            val committed = WORDS.map { word ->
+            // The IME keeps whichever subtype the device uses, so a Russian phone lays out
+            // Cyrillic keys and an English word list cannot even be found on the layout.
+            val words = if (keyboard.sortedKeys.any { it.label?.equals("h", true) == true }) {
+                WORDS_LATIN
+            } else {
+                WORDS_CYRILLIC
+            }
+            Log.d(TAG, "swiping ${words.size} words on the current layout")
+
+            val committed = words.map { word ->
                 clearField(scenario)
+                // The keyboard slides up after it is attached, so an offset captured once can
+                // be a few hundred pixels off by the time a word is swiped and every injected
+                // point then misses its key. Re-read it after the animation settles.
+                val at = stableKeyboardOffset()
                 val points = word.map { label ->
                     val key = findKey(keyboard, label.toString())
-                    Point(offset[0] + key.x + key.width / 2, offset[1] + key.y + key.height / 2)
+                    Point(at[0] + key.x + key.width / 2, at[1] + key.y + key.height / 2)
                 }
-                swipeAlong(points)
+                swipeAlong(points, at)
                 device.waitForIdle()
                 Thread.sleep(COMMIT_SETTLE_MS)
                 readField(scenario).also { Log.d(TAG, "glide \"$word\" -> \"$it\"") }
             }
             capture("after_swipes.png")
 
-            val hits = WORDS.zip(committed).count { (word, typed) ->
+            val hits = words.zip(committed).count { (word, typed) ->
                 typed.equals(word, ignoreCase = true)
             }
-            Log.d(TAG, "top-1 $hits/${WORDS.size}: " + WORDS.zip(committed)
+            Log.d(TAG, "top-1 $hits/${words.size}: " + words.zip(committed)
                     .joinToString { "${it.first}->${it.second}" })
             assertTrue(
                 "glide injection committed nothing at all: $committed",
@@ -131,35 +144,61 @@ class SwipeTypingTest {
         return offset
     }
 
+    /** Polls the view offset until two reads in a row agree, i.e. the slide-in finished. */
+    private fun stableKeyboardOffset(): IntArray {
+        var previous = screenOffsetOfKeyboardView() ?: IntArray(2)
+        repeat(OFFSET_SETTLE_POLLS) {
+            Thread.sleep(POLL_MS)
+            val current = screenOffsetOfKeyboardView() ?: return previous
+            if (current.contentEquals(previous)) return current
+            previous = current
+        }
+        return previous
+    }
+
     private fun findKey(keyboard: Keyboard, label: String): Key =
         keyboard.sortedKeys.firstOrNull {
             it.code != 0 && it.label?.equals(label, ignoreCase = true) == true
         } ?: throw AssertionError("key \"$label\" not found on the current layout")
 
     /**
-     * Injects the glide the way a finger would: a dense path of MOVE events with a
-     * real time step between them. UiDevice.swipe() posts a coarse polyline with
-     * sharp corners, and the decoder weighs direction changes by speed, so the
-     * coarse path scores noticeably worse than a human one.
+     * Sends the glide the way a finger would: a dense path of MOVE events with a real
+     * time step between them.
+     *
+     * The events are dispatched straight into the keyboard view instead of being pushed
+     * through {@code UiAutomation.injectInputEvent}. Injecting into the system input
+     * pipeline is refused for IME windows on MIUI (the swipe then commits nothing at all,
+     * not even a single tapped key) and the IME never lays a keyboard out on the Android TV
+     * box used for the other run, so the system router is not usable evidence on either
+     * device. Dispatching into the view still walks the whole real path behind a touch:
+     * pointer tracker, batch input arbiter, gesture typing, decoder and commit.
+     *
+     * Coordinates handed to the view are view-local, hence the offset subtraction.
      */
-    private fun swipeAlong(waypoints: List<Point>) {
+    private fun swipeAlong(waypoints: List<Point>, offset: IntArray) {
         val path = densify(waypoints)
         val downTime = SystemClock.uptimeMillis()
         var eventTime = downTime
-        injection(MotionEvent.ACTION_DOWN, path.first(), downTime, downTime)
+        dispatch(MotionEvent.ACTION_DOWN, path.first(), offset, downTime, downTime)
         for (point in path.drop(1)) {
             eventTime += FRAME_MS
-            injection(MotionEvent.ACTION_MOVE, point, downTime, eventTime)
+            dispatch(MotionEvent.ACTION_MOVE, point, offset, downTime, eventTime)
         }
-        injection(MotionEvent.ACTION_UP, path.last(), downTime, eventTime + FRAME_MS)
+        dispatch(MotionEvent.ACTION_UP, path.last(), offset, downTime, eventTime + FRAME_MS)
     }
 
-    private fun injection(action: Int, point: Point, downTime: Long, eventTime: Long) {
+    private fun dispatch(
+        action: Int, point: Point, offset: IntArray, downTime: Long, eventTime: Long
+    ) {
         val event = MotionEvent.obtain(
-            downTime, eventTime, action, point.x.toFloat(), point.y.toFloat(), 0
+            downTime, eventTime, action,
+            (point.x - offset[0]).toFloat(), (point.y - offset[1]).toFloat(), 0
         )
         try {
-            instrumentation.uiAutomation.injectInputEvent(event, true)
+            instrumentation.runOnMainSync {
+                val view = KeyboardSwitcher.getInstance()?.visibleKeyboardView as? KeyboardView
+                view?.dispatchTouchEvent(event)
+            }
         } finally {
             event.recycle()
         }
@@ -194,7 +233,8 @@ class SwipeTypingTest {
     }
 
     private companion object {
-        val WORDS = listOf("hello", "world", "keyboard", "typing", "swipe", "thanks")
+        val WORDS_LATIN = listOf("hello", "world", "keyboard", "typing", "swipe", "thanks")
+        val WORDS_CYRILLIC = listOf("привет", "спасибо", "хорошо", "москва", "работа", "время")
         const val TAG = "SwipeTest"
         const val STEP_PX = 12f
         const val FRAME_MS = 8L
@@ -202,5 +242,6 @@ class SwipeTypingTest {
         const val CLEAR_SETTLE_MS = 300L
         const val KEYBOARD_TIMEOUT_MS = 5_000L
         const val POLL_MS = 100L
+        const val OFFSET_SETTLE_POLLS = 6
     }
 }
