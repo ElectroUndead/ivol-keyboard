@@ -12,5 +12,7 @@
     <fraction name="ivol_keyboard_side_padding">0%p</fraction>
     <!-- Top toolbar (logo / emoji buttons at strip edges) -->
     <dimen name="ivol_toolbar_button_width">52dp</dimen>
+    <!-- IVOL: the voice mic takes two slots at the end of the bar. -->
+    <dimen name="ivol_toolbar_voice_width">104dp</dimen>
     <dimen name="ivol_toolbar_icon_padding">12dp</dimen>
 </resources>

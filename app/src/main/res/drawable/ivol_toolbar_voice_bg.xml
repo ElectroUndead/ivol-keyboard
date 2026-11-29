@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IVOL: mic button in the top bar. Accent circle while voice is recording. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <inset android:insetLeft="30dp" android:insetRight="30dp"
+            android:insetTop="4dp" android:insetBottom="4dp">
+            <shape android:shape="oval">
+                <solid android:color="@color/ivol_t_accent" />
+            </shape>
+        </inset>
+    </item>
+    <item android:state_pressed="true">
+        <inset android:insetLeft="30dp" android:insetRight="30dp"
+            android:insetTop="4dp" android:insetBottom="4dp">
+            <shape android:shape="oval">
+                <solid android:color="@color/ivol_t_ripple" />
+            </shape>
+        </inset>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

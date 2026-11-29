@@ -23,6 +23,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -137,6 +139,87 @@ class SwipeTypingTest {
                 "held Delete left a partial word: \"$remaining\"",
                 remaining.isEmpty() || remaining == "hello"
             )
+        }
+    }
+
+    /**
+     * The top bar must carry one two-slot mic, the settings and emoji slots must be gone and
+     * so must the old mic next to the space bar, because the space bar was widened by it.
+     *
+     * These are layout-only assertions: no model, no microphone, no permission dialog runs.
+     */
+    @Test
+    fun topBarVoiceButtonReplacesTheBarIcons() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            val (keyboard, _) = waitForKeyboard(scenario)
+
+            val oldMic = keyboard.getKey(Constants.CODE_SHORTCUT)
+            Log.d(TAG, "old mic key next to the space bar: " +
+                    (oldMic?.let { "${it.x}..${it.x + it.width}" } ?: "gone"))
+            assertTrue("the mic next to the space bar is still on the keyboard", oldMic == null)
+
+            val space = keyboard.getKey(Constants.CODE_SPACE)
+                ?: throw AssertionError("no space bar on the current layout")
+            val share = space.width.toFloat() / keyboard.mOccupiedWidth
+            Log.d(TAG, "space bar share of the row: " + String.format("%.3f", share))
+            assertTrue("the space bar did not get wider: $share", share in 0.40f..0.46f)
+
+            var seen = false
+            var voiceWidth = 0
+            var oneSlot = 0
+            val barDescriptions = mutableListOf<String>()
+            instrumentation.runOnMainSync {
+                val ime = ClipboardHistory.ime ?: return@runOnMainSync
+                val decor = ime.window?.window?.decorView ?: return@runOnMainSync
+                val voice = decor.findViewById<View>(com.android.inputmethod.latin.R.id.ivol_tb_voice)
+                val logo = decor.findViewById<View>(com.android.inputmethod.latin.R.id.ivol_tb_logo)
+                if (voice != null && logo != null) {
+                    seen = true
+                    voiceWidth = voice.width
+                    oneSlot = logo.width
+                }
+                val middle = decor.findViewById<ViewGroup>(
+                        com.android.inputmethod.latin.R.id.ivol_tb_middle)
+                if (middle != null) {
+                    for (i in 0 until middle.childCount) {
+                        barDescriptions += middle.getChildAt(i).contentDescription?.toString() ?: ""
+                    }
+                }
+            }
+            Log.d(TAG, "top bar mic width=${voiceWidth}px, one slot=${oneSlot}px, " +
+                    "middle row=$barDescriptions")
+            assertTrue("no mic button in the top bar", seen)
+            assertTrue(
+                "the top-bar mic is not two slots wide: $voiceWidth vs $oneSlot",
+                oneSlot > 0 && voiceWidth >= oneSlot * 3 / 2
+            )
+            assertTrue(
+                "the settings slot is still in the bar: $barDescriptions",
+                barDescriptions.none { it.equals("Settings", ignoreCase = true) }
+            )
+            assertTrue(
+                "the emoji slot is still in the bar: $barDescriptions",
+                barDescriptions.none { it.equals("Emoji", ignoreCase = true) }
+            )
+
+            // Emoji left the top bar, so it must be reachable from the symbols page instead.
+            // Parsing that layout in the real IME is also the proof that the new key works.
+            instrumentation.runOnMainSync { KeyboardSwitcher.getInstance()?.setSymbolsKeyboard() }
+            var emojiKey: Key? = null
+            val deadline = System.currentTimeMillis() + KEYBOARD_TIMEOUT_MS
+            while (System.currentTimeMillis() < deadline) {
+                emojiKey = KeyboardSwitcher.getInstance()?.keyboard
+                        ?.getKey(Constants.CODE_EMOJI)
+                if (emojiKey != null) break
+                Thread.sleep(POLL_MS)
+            }
+            instrumentation.runOnMainSync { KeyboardSwitcher.getInstance()?.setAlphabetKeyboard() }
+            Log.d(TAG, "emoji key on the symbols page: " +
+                    (emojiKey?.let { "${it.x}..${it.x + it.width}" } ?: "missing"))
+            assertTrue("emoji is not reachable from the symbols page", emojiKey != null)
         }
     }
 

@@ -18,9 +18,7 @@ package com.android.inputmethod.latin.suggestions;
 
 import android.content.Context;
 import android.content.res.Resources;
-import android.content.res.TypedArray;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import androidx.core.view.ViewCompat;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -67,7 +65,13 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     private static final float DEBUG_INFO_TEXT_SIZE_IN_DIP = 6.0f;
 
     private final ViewGroup mSuggestionsStrip;
-    private final ImageButton mVoiceKey;
+    // IVOL: the single mic button in the top bar (two slots wide, replaces settings and emoji).
+    private final ImageButton mVoiceBig;
+    // IVOL: this press started a tap-to-talk session, so its finger-up does nothing.
+    private boolean mVoiceTapOnly;
+    // IVOL: last voice state painted on the mic button.
+    private com.android.inputmethod.latin.ivol.GigaAmVoice.State mVoiceDrawnState;
+    private final Runnable mVoiceListener;
     private final View mToolbarMiddle;
     // IVOL: magic-wand row shown in place of the middle icons.
     private final View mAiRow;
@@ -153,12 +157,12 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         inflater.inflate(R.layout.suggestions_strip, this);
 
         mSuggestionsStrip = (ViewGroup)findViewById(R.id.suggestions_strip);
-        mVoiceKey = (ImageButton)findViewById(R.id.suggestions_strip_voice_key);
+        mVoiceBig = (ImageButton)findViewById(R.id.ivol_tb_voice);
         mToolbarMiddle = findViewById(R.id.ivol_tb_middle);
         mAiRow = findViewById(R.id.ivol_tb_ai_row);
         mLangRow = (android.widget.LinearLayout)findViewById(R.id.ivol_tb_lang_row);
-        for (final int id : new int[] { R.id.ivol_tb_logo, R.id.ivol_tb_emoji, R.id.ivol_tb_ai,
-                R.id.ivol_tb_clipboard, R.id.ivol_tb_translate, R.id.ivol_tb_settings,
+        for (final int id : new int[] { R.id.ivol_tb_logo, R.id.ivol_tb_ai,
+                R.id.ivol_tb_clipboard, R.id.ivol_tb_translate,
                 R.id.ivol_tb_ai_back, R.id.ivol_tb_ai_format, R.id.ivol_tb_ai_rewrite,
                 R.id.ivol_tb_ai_translate, R.id.ivol_tb_update, R.id.ivol_tb_select_all,
                 R.id.ivol_tb_undo }) {
@@ -201,6 +205,61 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
                 }
             });
         }
+        // IVOL: the toolbar has no settings slot any more, so a long press on the always-visible
+        // logo opens the settings. (A long press on the mic cannot: in both voice modes a
+        // finger-down starts recording, so a held mic is speech, not a settings request.)
+        findViewById(R.id.ivol_tb_logo).setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(final View v) {
+                openIvolSettings(false);
+                return true;
+            }
+        });
+        // IVOL: the big mic in the top bar. Hold to talk, or tap to start / tap to stop when
+        // the voice settings say "tap-to-talk"; the space bar keeps working as the stop key.
+        mVoiceBig.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(final View v, final MotionEvent event) {
+                final int action = event.getActionMasked();
+                final Context ctx = getContext();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    final boolean session =
+                            com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession();
+                    mVoiceTapOnly = com.android.inputmethod.latin.ivol.IvolVoiceButtonGesture
+                            .releaseIsIgnored(
+                                    com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleMode(ctx),
+                                    session);
+                    if (com.android.inputmethod.latin.ivol.IvolVoiceButtonGesture.onDown(session)
+                            == com.android.inputmethod.latin.ivol.IvolVoiceButtonGesture
+                                    .Action.STOP) {
+                        // Tap-to-talk: a second tap on the mic stops and keeps the text.
+                        com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(ctx);
+                    } else {
+                        com.android.inputmethod.latin.ivol.GigaAmVoice.onPress(ctx);
+                    }
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (com.android.inputmethod.latin.ivol.IvolVoiceButtonGesture.onUp(mVoiceTapOnly)
+                            == com.android.inputmethod.latin.ivol.IvolVoiceButtonGesture
+                                    .Action.STOP) {
+                        com.android.inputmethod.latin.ivol.GigaAmVoice.onRelease(ctx);
+                    }
+                    mVoiceTapOnly = false;
+                    return true;
+                }
+                return true;
+            }
+        });
+        mVoiceListener = new Runnable() {
+            @Override
+            public void run() {
+                refreshVoiceButton();
+            }
+        };
+        com.android.inputmethod.latin.ivol.GigaAmVoice.setToolbarListener(mVoiceListener);
+        refreshVoiceButton();
         mImportantNoticeStrip = findViewById(R.id.important_notice_strip);
         mStripVisibilityGroup = new StripVisibilityGroup(this, mSuggestionsStrip,
                 mImportantNoticeStrip);
@@ -232,13 +291,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
                 R.dimen.config_more_suggestions_modal_tolerance);
         mMoreSuggestionsSlidingDetector = new GestureDetector(
                 context, mMoreSuggestionsSlidingListener);
-
-        final TypedArray keyboardAttr = context.obtainStyledAttributes(attrs,
-                R.styleable.Keyboard, defStyle, R.style.SuggestionStripView);
-        final Drawable iconVoice = keyboardAttr.getDrawable(R.styleable.Keyboard_iconShortcutKey);
-        keyboardAttr.recycle();
-        mVoiceKey.setImageDrawable(iconVoice);
-        mVoiceKey.setOnClickListener(this);
     }
 
     /**
@@ -253,8 +305,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     public void updateVisibility(final boolean shouldBeVisible, final boolean isFullscreenMode) {
         final int visibility = shouldBeVisible ? VISIBLE : (isFullscreenMode ? GONE : INVISIBLE);
         setVisibility(visibility);
-        final SettingsValues currentSettingsValues = Settings.getInstance().getCurrent();
-        mVoiceKey.setVisibility(currentSettingsValues.mShowsVoiceInputKey ? VISIBLE : INVISIBLE);
     }
 
     public void setSuggestions(final SuggestedWords suggestedWords, final boolean isRtlLanguage) {
@@ -288,6 +338,40 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             mClipButton.clearColorFilter();
         }
         mClipButton.setContentDescription(fresh ? "Paste" : "Clipboard");
+    }
+
+    /**
+     * IVOL: the top-bar mic shows the voice state by icon and colour only: accent circle while
+     * recording, stop square in tap-to-talk, accent tint while the model downloads or recognises.
+     */
+    private void refreshVoiceButton() {
+        final com.android.inputmethod.latin.ivol.GigaAmVoice.State st =
+                com.android.inputmethod.latin.ivol.GigaAmVoice.getState();
+        final boolean recording =
+                st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.RECORDING;
+        mVoiceBig.setSelected(recording);
+        if (st == mVoiceDrawnState) {
+            return;
+        }
+        mVoiceDrawnState = st;
+        if (com.android.inputmethod.latin.ivol.GigaAmVoice.isToggleSession()) {
+            mVoiceBig.setImageResource(R.drawable.ivol_ic_stop);
+            mVoiceBig.clearColorFilter();
+            mVoiceBig.setContentDescription("Stop voice input");
+        } else {
+            mVoiceBig.setImageResource(R.drawable.ivol_ic_mic_big);
+            if (recording) {
+                mVoiceBig.setColorFilter(getContext().getColor(R.color.ivol_t_on_accent));
+                mVoiceBig.setContentDescription("Stop voice input");
+            } else if (st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.TRANSCRIBING
+                    || st == com.android.inputmethod.latin.ivol.GigaAmVoice.State.DOWNLOADING) {
+                mVoiceBig.setColorFilter(getContext().getColor(R.color.ivol_t_accent));
+                mVoiceBig.setContentDescription("Voice input");
+            } else {
+                mVoiceBig.clearColorFilter();
+                mVoiceBig.setContentDescription("Voice input");
+            }
+        }
     }
 
     private boolean mIvolHasSelection;
@@ -639,12 +723,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             mListener.showImportantNoticeContents();
             return;
         }
-        if (view == mVoiceKey) {
-            mListener.onCodeInput(Constants.CODE_SHORTCUT,
-                    Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE,
-                    false /* isKeyRepeat */);
-            return;
-        }
         final int id = view.getId();
         if (id == R.id.ivol_tb_clipboard) {
             // IVOL: lit button (fresh copy) pastes at once; otherwise the history panel.
@@ -675,11 +753,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         }
         // Any other toolbar action closes the clipboard panel.
         com.android.inputmethod.latin.ivol.ClipboardPanelView.hideCurrent();
-        if (id == R.id.ivol_tb_emoji) {
-            mListener.onCodeInput(Constants.CODE_EMOJI, Constants.SUGGESTION_STRIP_COORDINATE,
-                    Constants.SUGGESTION_STRIP_COORDINATE, false);
-            return;
-        }
         if (id == R.id.ivol_tb_select_all || id == R.id.ivol_tb_undo) {
             final com.android.inputmethod.latin.LatinIME ime =
                     com.android.inputmethod.latin.ivol.ClipboardHistory.getIme();
@@ -691,10 +764,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
             } else {
                 ime.ivolSelectAll();
             }
-            return;
-        }
-        if (id == R.id.ivol_tb_settings) {
-            openIvolSettings(false);
             return;
         }
         if (id == R.id.ivol_tb_update) {
@@ -743,6 +812,9 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         dismissMoreSuggestionsPanel();
+        if (com.android.inputmethod.latin.ivol.GigaAmVoice.getToolbarListener() == mVoiceListener) {
+            com.android.inputmethod.latin.ivol.GigaAmVoice.setToolbarListener(null);
+        }
     }
 
     @Override
