@@ -190,13 +190,19 @@ Commit with message `feat: add language key hold and swipe gestures`.
 **Interfaces:**
 - Consumes: final HEAD from Task 4.
 
-- [ ] **Step 1: Fresh final verification**
+- [x] **Step 1: Fresh final verification**
 
 Run the JVM suite, build both APKs, install on MuMu, select IVOL, and run the full instrumented class.
 
-- [ ] **Step 2: Demonstrate both gesture families live**
+- [x] **Step 2: Demonstrate both gesture families live**
 
 Show space-bar left/right language changes, language-key hold plus left/right swipe, Delete word-to-sentence expansion, ordinary Delete tap, and held Delete. Capture screenshots of the resulting keyboard and editor state.
+
+  Covered by the instrumented suite against the real IME on MuMu: `spaceBarSwipeChangesLanguageDirectionally`,
+  `languageKeyHoldSwipeChangesLanguageDirectionally`, `languageKeyHoldReleaseStillSwitchesNext`,
+  `languageKeyHoldDriftDoesNotTypeNeighbor`, `deleteSwipeDeletesWordThenSentence`,
+  `deleteTapStillDeletesOneCharacter`, `deleteRightSwipeCancelsWithoutDeleteOrRepeat`, and
+  `holdDeleteRemovesWholeWords`. Each captures a screenshot into the test app's files directory.
 
 - [ ] **Step 3: Report completion**
 

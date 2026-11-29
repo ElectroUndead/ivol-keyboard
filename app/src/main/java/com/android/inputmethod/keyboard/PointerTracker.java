@@ -866,6 +866,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (handleIvolLanguageSwipe(x)) {
             return;
         }
+        if (mIvolLanguageSwipeArmed) {
+            // IVOL: a sub-threshold move while the language key is armed must not slide off onto a
+            // neighbor and type it on UP. Consume it so the original key stays tracked; a move past
+            // the threshold was already handled above, and a release without a swipe still sends
+            // CODE_LANGUAGE_SWITCH through the ordinary UP path.
+            return;
+        }
         if (handleIvolDeleteSwipe(x, y)) {
             return;
         }

@@ -374,6 +374,85 @@ class SwipeTypingTest {
     }
 
     /**
+     * While the language gesture is armed, a vertical drift onto a neighbor must not drag to that
+     * key and type it on release. With no horizontal swipe the hold-release path still selects the
+     * next language, so both the editor text and the resulting subtype are asserted.
+     */
+    @Test
+    fun languageKeyHoldDriftDoesNotTypeNeighbor() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+            val savedLanguages = prepareThreeLanguages()
+            try {
+                waitForKeyboard(scenario)
+                scenario.onActivity { activity ->
+                    activity.editText.setText(FIELD_BEFORE_LANGUAGE_SWIPE)
+                    activity.editText.setSelection(activity.editText.text.length)
+                }
+                device.waitForIdle()
+                Thread.sleep(CLEAR_SETTLE_MS)
+
+                holdLanguageAndDriftToNeighbor(scenario)
+                val remaining = readFieldRaw(scenario)
+                Log.d(TAG, "language hold drift text: \"$remaining\"")
+                Log.d(TAG, "language hold drift -> ${currentLocale()}")
+                capture("after_language_drift.png")
+                assertEquals("drifting off the language key typed a character",
+                        FIELD_BEFORE_LANGUAGE_SWIPE, remaining)
+                waitForLocale(LOCALE_NEXT)
+            } finally {
+                restoreLanguages(savedLanguages)
+            }
+        }
+    }
+
+    /**
+     * Real IME coverage for the space-bar swipe. A horizontal swipe past the threshold changes the
+     * selected subtype in the swipe direction and swallows the space, so the editor keeps its text.
+     */
+    @Test
+    fun spaceBarSwipeChangesLanguageDirectionally() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+            val savedLanguages = prepareThreeLanguages()
+            try {
+                waitForKeyboard(scenario)
+                scenario.onActivity { activity ->
+                    activity.editText.setText(FIELD_BEFORE_LANGUAGE_SWIPE)
+                    activity.editText.setSelection(activity.editText.text.length)
+                }
+                device.waitForIdle()
+                Thread.sleep(CLEAR_SETTLE_MS)
+
+                swipeSpace(scenario, -1)
+                Log.d(TAG, "space swipe left -> ${currentLocale()}")
+                waitForLocale(LOCALE_PREVIOUS)
+                assertEquals("left space swipe inserted a space",
+                        FIELD_BEFORE_LANGUAGE_SWIPE, readFieldRaw(scenario))
+
+                selectMiddleLanguage()
+                showKeyboard(scenario)
+                waitForKeyboard(scenario)
+                swipeSpace(scenario, 1)
+                Log.d(TAG, "space swipe right -> ${currentLocale()}")
+                waitForLocale(LOCALE_NEXT)
+                assertEquals("right space swipe inserted a space",
+                        FIELD_BEFORE_LANGUAGE_SWIPE, readFieldRaw(scenario))
+
+                capture("after_space_swipe.png")
+            } finally {
+                restoreLanguages(savedLanguages)
+            }
+        }
+    }
+
+    /**
      * The top bar must carry one two-slot mic, the settings and emoji slots must be gone and
      * so must the old mic next to the space bar, because the space bar was widened by it.
      *
@@ -893,6 +972,64 @@ class SwipeTypingTest {
         Thread.sleep(COMMIT_SETTLE_MS)
     }
 
+    /**
+     * Long press the language key and drift straight down or up onto a key sharing its column.
+     * Horizontal travel stays at zero so the 25 percent swipe threshold is never reached.
+     */
+    private fun holdLanguageAndDriftToNeighbor(scenario: ActivityScenario<SwipeTestActivity>) {
+        val (keyboard, at) = waitForKeyboard(scenario)
+        val key = keyboard.sortedKeys.firstOrNull {
+            it.code == Constants.CODE_LANGUAGE_SWITCH
+        } ?: throw AssertionError("no language key on the current layout")
+        val localX = key.x + key.width / 2
+        val localY = key.y + key.height / 2
+        val neighbor = keyboard.sortedKeys.firstOrNull { other ->
+            other.code != Constants.CODE_LANGUAGE_SWITCH &&
+                    localX >= other.x && localX <= other.x + other.width &&
+                    (other.y + other.height / 2) != localY
+        } ?: throw AssertionError("no key in the language key column to drift onto")
+        val start = Point(at[0] + localX, at[1] + localY)
+        val drift = Point(at[0] + localX, at[1] + neighbor.y + neighbor.height / 2)
+        val downTime = SystemClock.uptimeMillis()
+        try {
+            dispatch(MotionEvent.ACTION_DOWN, start, at, downTime, downTime)
+            Thread.sleep(HOLD_MS)
+            dispatch(MotionEvent.ACTION_MOVE, drift, at, downTime, SystemClock.uptimeMillis())
+            dispatch(MotionEvent.ACTION_MOVE, drift, at, downTime, SystemClock.uptimeMillis())
+        } finally {
+            dispatch(MotionEvent.ACTION_UP, drift, at, downTime, SystemClock.uptimeMillis())
+        }
+        device.waitForIdle()
+        Thread.sleep(COMMIT_SETTLE_MS)
+    }
+
+    /** Swipes the real space bar past the IvolSpaceSwipeState threshold in one direction. */
+    private fun swipeSpace(scenario: ActivityScenario<SwipeTestActivity>, direction: Int) {
+        val (keyboard, at) = waitForKeyboard(scenario)
+        val space = keyboard.sortedKeys.firstOrNull {
+            it.code == Constants.CODE_SPACE
+        } ?: throw AssertionError("no space bar on the current layout")
+        val start = Point(at[0] + space.x + space.width / 2, at[1] + space.y + space.height / 2)
+        val targetX = start.x + direction * (space.width * 0.30f).toInt()
+        val downTime = SystemClock.uptimeMillis()
+        var eventTime = downTime
+        try {
+            dispatch(MotionEvent.ACTION_DOWN, start, at, downTime, downTime)
+            for (step in 1..6) {
+                eventTime += FRAME_MS
+                val x = start.x + direction * (space.width * 0.05f * step).toInt()
+                dispatch(MotionEvent.ACTION_MOVE, Point(x, start.y), at, downTime, eventTime)
+            }
+            eventTime += FRAME_MS
+            dispatch(MotionEvent.ACTION_MOVE, Point(targetX, start.y), at, downTime, eventTime)
+        } finally {
+            dispatch(MotionEvent.ACTION_UP, Point(targetX, start.y), at, downTime,
+                    SystemClock.uptimeMillis())
+        }
+        device.waitForIdle()
+        Thread.sleep(COMMIT_SETTLE_MS)
+    }
+
     /** Long press the language key and lift without moving, keeping the old next-language path. */
     private fun holdLanguageKeyThenRelease(scenario: ActivityScenario<SwipeTestActivity>) {
         val (key, at) = languageKeyOn(scenario)
@@ -914,6 +1051,13 @@ class SwipeTypingTest {
     private fun readField(scenario: ActivityScenario<SwipeTestActivity>): String {
         var typed = ""
         scenario.onActivity { typed = it.editText.text.toString().trim() }
+        return typed
+    }
+
+    /** Untrimmed read, so a swallowed space cannot hide behind the trimmed helper. */
+    private fun readFieldRaw(scenario: ActivityScenario<SwipeTestActivity>): String {
+        var typed = ""
+        scenario.onActivity { typed = it.editText.text.toString() }
         return typed
     }
 
