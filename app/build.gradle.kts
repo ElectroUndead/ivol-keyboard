@@ -32,6 +32,8 @@ android {
         targetSdk = 30
         versionCode = 19
         versionName = "0.8.0"
+        // Instrumented swipe checks run on the emulator; see app/src/androidTest.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
         resValue("string", "authority", "$applicationId.dictionarypack")
         // Public builds ship with empty AI settings; the user fills them in the app.
@@ -118,4 +120,10 @@ dependencies {
     // IVOL: on-device language detection for translate (model bundled, ~1 MB)
     implementation("com.google.mlkit:language-id:17.0.6")
     testImplementation("junit:junit:4.13.2")
+    // IVOL: instrumented swipe checks (run on an emulator, no root needed).
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
