@@ -195,6 +195,10 @@ public final class Constants {
      */
     // The code to show input method picker.
     public static final int CUSTOM_CODE_SHOW_INPUT_METHOD_PICKER = 1;
+    // IVOL: language-key hold followed by a horizontal swipe, past the same 25% key-width
+    // threshold as the Delete gesture. The codes keep the gesture out of the key-code space.
+    public static final int CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS = 2;
+    public static final int CUSTOM_CODE_LANGUAGE_SWIPE_NEXT = 3;
 
     /**
      * Some common keys code. Must be positive.

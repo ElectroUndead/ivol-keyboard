@@ -1578,6 +1578,12 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
                 return true;
             }
             return false;
+        case Constants.CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS:
+            ivolSwitchSubtype(-1);
+            return true;
+        case Constants.CUSTOM_CODE_LANGUAGE_SWIPE_NEXT:
+            ivolSwitchSubtype(1);
+            return true;
         }
         return false;
     }

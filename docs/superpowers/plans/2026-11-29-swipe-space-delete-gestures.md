@@ -150,30 +150,35 @@ Commit with message `feat: add delete swipe word and sentence gestures`.
 - Modify: `app/src/main/java/com/android/inputmethod/keyboard/PointerTracker.java`
 - Modify: `app/src/main/java/com/android/inputmethod/latin/LatinIME.java`
 - Modify: `app/src/androidTest/java/com/android/inputmethod/latin/ivol/SwipeTypingTest.kt`
+- Modify: `app/src/test/java/com/android/inputmethod/keyboard/PointerTrackerLongPressTest.java`
+
+  Added after the file list was found to pin the old long-press contract (tracking disabled and
+  immediate switch on long press). Step 3 changes that contract, so the two language-key JVM cases
+  must assert arming and a deferred switch on key-up.
 
 **Interfaces:**
 - Consumes: `LatinIME.ivolSwitchSubtype(int step)` from Task 1.
 - Produces: `Constants.CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS = 2`, `Constants.CUSTOM_CODE_LANGUAGE_SWIPE_NEXT = 3`, armed language state in `PointerTracker`, and instrumented tests `languageKeyHoldSwipeChangesLanguageDirectionally` and `languageKeyHoldReleaseStillSwitchesNext`.
 
-- [ ] **Step 1: Add failing live gesture tests**
+- [x] **Step 1: Add failing live gesture tests**
 
 Add tests that hold the language key past the long-press timeout, swipe left or right across 25% key width, and assert the enabled subtype moves previous or next without text input. Add a hold-release test asserting next-language behavior remains.
 
-- [ ] **Step 2: Verify RED on MuMu**
+- [x] **Step 2: Verify RED on MuMu**
 
 Run the two new methods with `am instrument`.
 Expected: directional swipe does not change language or the tracker cancels before movement.
 
-- [ ] **Step 3: Implement the minimal language gesture state**
+- [x] **Step 3: Implement the minimal language gesture state**
 
 On language-key long press, arm the tracker without removing it. On threshold, emit the matching custom request once and cancel tracking. On release without swipe, preserve the existing next-language switch. Handle the two custom requests in `LatinIME.onCustomRequest` via `ivolSwitchSubtype(-1)` and `ivolSwitchSubtype(1)`.
 
-- [ ] **Step 4: Verify GREEN and full regressions**
+- [x] **Step 4: Verify GREEN and full regressions**
 
 Run the two new tests, both Delete gesture tests, held Delete, and the full `SwipeTypingTest` class on MuMu. Run `.\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest -q`.
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 Commit with message `feat: add language key hold and swipe gestures`.
 

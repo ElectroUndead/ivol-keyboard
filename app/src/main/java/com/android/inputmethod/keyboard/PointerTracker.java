@@ -164,6 +164,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private boolean mIvolDeleteWordEmitted;
     private boolean mIvolDeleteSentenceEmitted;
 
+    // IVOL: per-tracker state of the language-key hold gesture. It is armed by a long press and
+    // kept independent of the Delete gesture, so movement on one key can never drive the other.
+    private boolean mIvolLanguageSwipeArmed;
+    private int mIvolLanguageStartX;
+    private int mIvolLanguageKeyWidth;
+
     // true if dragging finger is allowed.
     private boolean mIsAllowedDraggingFinger;
 
@@ -699,6 +705,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mIsTrackingForActionDisabled = false;
         resetKeySelectionByDraggingFinger();
         resetIvolDeleteSwipe();
+        resetIvolLanguageSwipe();
         if (key != null) {
             // This onPress call may have changed keyboard layout. Those cases are detected at
             // {@link #setKeyboard}. In those cases, we should update key according to the new
@@ -722,6 +729,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         mIvolDeleteSwipeArmed = false;
         mIvolDeleteWordEmitted = false;
         mIvolDeleteSentenceEmitted = false;
+    }
+
+    private void resetIvolLanguageSwipe() {
+        mIvolLanguageSwipeArmed = false;
     }
 
     /**
@@ -774,6 +785,34 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         sListener.onCodeInput(code, x, y, false /* isKeyRepeat */);
     }
 
+    /**
+     * IVOL: when a long press has armed the language key, a horizontal swipe past 25% of the key
+     * width switches language in that direction. The ordinary next-language switch is left to the
+     * UP path, so a hold without a swipe keeps its previous behavior.
+     *
+     * @return true when this move was consumed by the language gesture.
+     */
+    private boolean handleIvolLanguageSwipe(final int x) {
+        if (!mIvolLanguageSwipeArmed) {
+            return false;
+        }
+        if (mIsTrackingForActionDisabled) {
+            mIvolLanguageSwipeArmed = false;
+            return false;
+        }
+        final int travel = x - mIvolLanguageStartX;
+        if (Math.abs(travel) < mIvolLanguageKeyWidth / 4) {
+            return false;
+        }
+        mIvolLanguageSwipeArmed = false;
+        sTimerProxy.cancelKeyTimersOf(this);
+        cancelTrackingForAction();
+        sListener.onCustomRequest(travel < 0
+                ? Constants.CUSTOM_CODE_LANGUAGE_SWIPE_PREVIOUS
+                : Constants.CUSTOM_CODE_LANGUAGE_SWIPE_NEXT);
+        return true;
+    }
+
     private void startKeySelectionByDraggingFinger(final Key key) {
         if (!mIsInDraggingFinger) {
             mIsInSlidingKeyInput = key.isModifier();
@@ -822,8 +861,11 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (DEBUG_MOVE_EVENT) {
             printTouchEvent("onMoveEvent:", x, y, eventTime);
         }
-        // IVOL: this must run before the disabled-tracking check and before any slide-off
-        // cancellation, otherwise the second (sentence) threshold would never be observed.
+        // IVOL: both gesture handlers must run before the disabled-tracking check and before any
+        // slide-off cancellation, so a threshold crossed after a long press is still observed.
+        if (handleIvolLanguageSwipe(x)) {
+            return;
+        }
         if (handleIvolDeleteSwipe(x, y)) {
             return;
         }
@@ -1041,6 +1083,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private void onUpEventInternal(final int x, final int y, final long eventTime) {
         sTimerProxy.cancelKeyTimersOf(this);
         resetIvolDeleteSwipe();
+        resetIvolLanguageSwipe();
         final boolean isInDraggingFinger = mIsInDraggingFinger;
         final boolean isInSlidingKeyInput = mIsInSlidingKeyInput;
         resetKeySelectionByDraggingFinger();
@@ -1119,13 +1162,12 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         final int code = key.getCode();
         if (code == Constants.CODE_LANGUAGE_SWITCH) {
-            // Long pressing the language key switches to the next enabled keyboard language.
-            cancelKeyTracking();
-            sListener.onPressKey(Constants.CODE_LANGUAGE_SWITCH, 0 /* repeatCount */,
-                    true /* isSinglePointer */);
-            sListener.onCodeInput(Constants.CODE_LANGUAGE_SWITCH, Constants.NOT_A_COORDINATE,
-                    Constants.NOT_A_COORDINATE, false /* isKeyRepeat */);
-            sListener.onReleaseKey(code, false /* withSliding */);
+            // IVOL: keep the tracker alive so a subsequent swipe can choose the direction. The
+            // ordinary CODE_LANGUAGE_SWITCH is emitted by the UP path when no swipe crosses the
+            // threshold, which preserves next-language behavior for a plain hold and release.
+            mIvolLanguageSwipeArmed = true;
+            mIvolLanguageStartX = mLastX;
+            mIvolLanguageKeyWidth = key.getWidth();
             return;
         }
         if (code == Constants.CODE_SPACE) {
@@ -1169,6 +1211,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private void onCancelEventInternal() {
         sTimerProxy.cancelKeyTimersOf(this);
         resetIvolDeleteSwipe();
+        resetIvolLanguageSwipe();
         setReleasedKeyGraphics(mCurrentKey, true /* withAnimation */);
         resetKeySelectionByDraggingFinger();
         dismissMoreKeysPanel();

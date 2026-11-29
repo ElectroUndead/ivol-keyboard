@@ -22,7 +22,9 @@ import static org.junit.Assert.assertTrue;
 
 import com.android.inputmethod.keyboard.internal.DrawingProxy;
 import com.android.inputmethod.keyboard.internal.KeyboardIconsSet;
+import com.android.inputmethod.keyboard.internal.KeyboardParams;
 import com.android.inputmethod.keyboard.internal.TimerProxy;
+import com.android.inputmethod.keyboard.internal.TypingTimeRecorder;
 import com.android.inputmethod.latin.common.Constants;
 
 import org.junit.After;
@@ -91,11 +93,18 @@ public class PointerTrackerLongPressTest {
         setStaticField("sDrawingProxy", drawingProxy);
         PointerTracker.setKeyboardActionListener(listener);
         setStaticField("sParams", new PointerTracker.PointerTrackerParams());
+        setStaticField("sTypingTimeRecorder", new TypingTimeRecorder(0, 0));
         setStaticField("sInGesture", false);
 
         final Constructor<PointerTracker> ctor = PointerTracker.class.getDeclaredConstructor(int.class);
         ctor.setAccessible(true);
         mTracker = ctor.newInstance(0);
+        // A deferred language switch reaches callListenerOnCodeInput on UP, which consults the
+        // keyboard for proximity correction. The old immediate-switch path never got here.
+        final KeyboardParams keyboardParams = new KeyboardParams();
+        keyboardParams.GRID_WIDTH = 8;
+        keyboardParams.GRID_HEIGHT = 4;
+        setInstanceField(mTracker, "mKeyboard", new Keyboard(keyboardParams));
     }
 
     @After
@@ -116,7 +125,7 @@ public class PointerTrackerLongPressTest {
     }
 
     @Test
-    public void longPressLanguageKeySwitchesLanguageInsteadOfImePicker() throws Exception {
+    public void longPressLanguageKeyArmsGestureInsteadOfImePicker() throws Exception {
         final Key languageKey = new Key(null /* label */, KeyboardIconsSet.ICON_UNDEFINED,
                 Constants.CODE_LANGUAGE_SWITCH, null /* outputText */, null /* hintLabel */,
                 0 /* labelFlags */, Key.BACKGROUND_TYPE_FUNCTIONAL,
@@ -125,17 +134,18 @@ public class PointerTrackerLongPressTest {
 
         mTracker.onLongPressed();
 
-        assertFalse("Tracking should be disabled after long-press switch so key-up does not fire again",
+        // The tracker stays alive so a subsequent swipe can choose the language direction. The
+        // ordinary next-language switch is emitted by the UP path when no swipe crosses the
+        // threshold, so nothing is sent at long-press time any more.
+        assertTrue("Tracker must stay armed for a directional swipe after long press",
                 mTracker.isInOperation());
-        assertTrue(mEvents.contains("onPressKey:" + Constants.CODE_LANGUAGE_SWITCH));
-        assertTrue(mEvents.contains("onCodeInput:" + Constants.CODE_LANGUAGE_SWITCH));
-        assertTrue(mEvents.contains("onReleaseKey:" + Constants.CODE_LANGUAGE_SWITCH));
+        assertTrue(mEvents.isEmpty());
         assertFalse(mEvents.contains("onCustomRequest:" + Constants.CUSTOM_CODE_SHOW_INPUT_METHOD_PICKER));
         assertFalse(mEvents.contains("showMoreKeysKeyboard"));
     }
 
     @Test
-    public void longPressLanguageKeyLifecycleSuppressesKeyUpInput() throws Exception {
+    public void longPressLanguageKeyLifecycleSwitchesOnKeyUp() throws Exception {
         final Key languageKey = new Key(null /* label */, KeyboardIconsSet.ICON_UNDEFINED,
                 Constants.CODE_LANGUAGE_SWITCH, null /* outputText */, null /* hintLabel */,
                 0 /* labelFlags */, Key.BACKGROUND_TYPE_FUNCTIONAL,
@@ -159,13 +169,12 @@ public class PointerTrackerLongPressTest {
         assertTrue(mTracker.isInOperation());
 
         mTracker.onLongPressed();
-        assertFalse(mTracker.isInOperation());
-        final List<String> eventsAfterLongPress = new ArrayList<>(mEvents);
+        assertTrue("Tracker must survive long press so a swipe can still be observed",
+                mTracker.isInOperation());
+        assertEquals(List.of("onPressKey:" + Constants.CODE_LANGUAGE_SWITCH), mEvents);
 
         onUpEvent.invoke(mTracker, 50, 50, 1500L);
-        assertEquals(eventsAfterLongPress, mEvents);
         assertEquals(List.of(
-                "onPressKey:" + Constants.CODE_LANGUAGE_SWITCH,
                 "onPressKey:" + Constants.CODE_LANGUAGE_SWITCH,
                 "onCodeInput:" + Constants.CODE_LANGUAGE_SWITCH,
                 "onReleaseKey:" + Constants.CODE_LANGUAGE_SWITCH), mEvents);

@@ -33,6 +33,8 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.ImageButton
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -305,6 +307,69 @@ class SwipeTypingTest {
             Log.d(TAG, "rightward Delete swipe left \"$remaining\"")
             assertEquals("rightward Delete swipe deleted text",
                     FIELD_BEFORE_RIGHT_SWIPE, remaining)
+        }
+    }
+
+    /**
+     * Holds the language key past the long press timeout, then swipes left or right. With three
+     * languages enabled the two directions land on different subtypes, so the assertion proves
+     * the swipe direction is honored instead of merely cycling to the next language.
+     */
+    @Test
+    fun languageKeyHoldSwipeChangesLanguageDirectionally() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+            val savedLanguages = prepareThreeLanguages()
+            try {
+                waitForKeyboard(scenario)
+                scenario.onActivity { activity ->
+                    activity.editText.setText(FIELD_BEFORE_LANGUAGE_SWIPE)
+                    activity.editText.setSelection(activity.editText.text.length)
+                }
+                device.waitForIdle()
+                Thread.sleep(CLEAR_SETTLE_MS)
+
+                holdLanguageAndSwipe(scenario, -1)
+                Log.d(TAG, "language hold swipe left -> ${currentLocale()}")
+                waitForLocale(LOCALE_PREVIOUS)
+
+                selectMiddleLanguage()
+                showKeyboard(scenario)
+                waitForKeyboard(scenario)
+                holdLanguageAndSwipe(scenario, 1)
+                Log.d(TAG, "language hold swipe right -> ${currentLocale()}")
+                waitForLocale(LOCALE_NEXT)
+
+                val remaining = readField(scenario)
+                capture("after_language_swipe.png")
+                assertEquals("language swipe typed text", FIELD_BEFORE_LANGUAGE_SWIPE, remaining)
+            } finally {
+                restoreLanguages(savedLanguages)
+            }
+        }
+    }
+
+    /** Releasing a held language key without swiping must still switch to the next language. */
+    @Test
+    fun languageKeyHoldReleaseStillSwitchesNext() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+            val savedLanguages = prepareThreeLanguages()
+            try {
+                waitForKeyboard(scenario)
+                holdLanguageKeyThenRelease(scenario)
+                Log.d(TAG, "language hold release -> ${currentLocale()}")
+                waitForLocale(LOCALE_NEXT)
+                capture("after_language_hold_release.png")
+            } finally {
+                restoreLanguages(savedLanguages)
+            }
         }
     }
 
@@ -752,6 +817,94 @@ class SwipeTypingTest {
         }
     }
 
+    private val inputMethodManager: InputMethodManager
+        get() = targetContext.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as InputMethodManager
+
+    private fun currentLocale(): String? = inputMethodManager.currentInputMethodSubtype?.locale
+
+    /** Enables three known languages and makes the middle one current, so previous != next. */
+    private fun prepareThreeLanguages(): Pair<Set<String>, InputMethodSubtype?> {
+        val original = IvolLanguages.enabled(targetContext).toSet()
+        val originalSubtype = inputMethodManager.currentInputMethodSubtype
+        for (locale in THREE_LOCALES) IvolLanguages.setEnabled(targetContext, locale, true)
+        for (locale in original) {
+            if (locale !in THREE_LOCALES) IvolLanguages.setEnabled(targetContext, locale, false)
+        }
+        selectMiddleLanguage()
+        return original to originalSubtype
+    }
+
+    private fun restoreLanguages(saved: Pair<Set<String>, InputMethodSubtype?>) {
+        for (locale in IvolLanguages.enabled(targetContext).toSet()) {
+            if (locale !in saved.first) IvolLanguages.setEnabled(targetContext, locale, false)
+        }
+        for (locale in saved.first) IvolLanguages.setEnabled(targetContext, locale, true)
+        val subtype = saved.second
+        if (subtype != null) {
+            instrumentation.runOnMainSync { ClipboardHistory.ime?.switchLanguage(subtype) }
+        }
+    }
+
+    private fun selectMiddleLanguage() {
+        val middle = IvolLanguages.allSubtypes(targetContext).firstOrNull {
+            it.locale == LOCALE_MIDDLE
+        } ?: throw AssertionError("no $LOCALE_MIDDLE subtype declared")
+        instrumentation.runOnMainSync { ClipboardHistory.ime?.switchLanguage(middle) }
+        waitForLocale(LOCALE_MIDDLE)
+    }
+
+    /** The IME switches subtype asynchronously, so read the system value until it settles. */
+    private fun waitForLocale(locale: String) {
+        val deadline = System.currentTimeMillis() + LOCALE_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            if (currentLocale() == locale) return
+            Thread.sleep(POLL_MS)
+        }
+        assertEquals("current language never became $locale", locale, currentLocale())
+    }
+
+    private fun languageKeyOn(scenario: ActivityScenario<SwipeTestActivity>): Pair<Key, IntArray> {
+        val (keyboard, _) = waitForKeyboard(scenario)
+        val key = keyboard.sortedKeys.firstOrNull {
+            it.code == Constants.CODE_LANGUAGE_SWITCH
+        } ?: throw AssertionError("no language key on the current layout")
+        return key to stableKeyboardOffset()
+    }
+
+    /** Long press the language key, then move past the gesture threshold and release. */
+    private fun holdLanguageAndSwipe(scenario: ActivityScenario<SwipeTestActivity>, direction: Int) {
+        val (key, at) = languageKeyOn(scenario)
+        val start = Point(at[0] + key.x + key.width / 2, at[1] + key.y + key.height / 2)
+        val targetX = start.x + direction * (key.width * 0.30f).toInt()
+        val downTime = SystemClock.uptimeMillis()
+        try {
+            dispatch(MotionEvent.ACTION_DOWN, start, at, downTime, downTime)
+            Thread.sleep(HOLD_MS)
+            dispatch(MotionEvent.ACTION_MOVE, Point(targetX, start.y), at, downTime,
+                    SystemClock.uptimeMillis())
+            dispatch(MotionEvent.ACTION_MOVE, Point(targetX, start.y), at, downTime,
+                    SystemClock.uptimeMillis())
+        } finally {
+            dispatch(MotionEvent.ACTION_UP, Point(targetX, start.y), at, downTime,
+                    SystemClock.uptimeMillis())
+        }
+        device.waitForIdle()
+        Thread.sleep(COMMIT_SETTLE_MS)
+    }
+
+    /** Long press the language key and lift without moving, keeping the old next-language path. */
+    private fun holdLanguageKeyThenRelease(scenario: ActivityScenario<SwipeTestActivity>) {
+        val (key, at) = languageKeyOn(scenario)
+        val point = Point(at[0] + key.x + key.width / 2, at[1] + key.y + key.height / 2)
+        val downTime = SystemClock.uptimeMillis()
+        dispatch(MotionEvent.ACTION_DOWN, point, at, downTime, downTime)
+        Thread.sleep(HOLD_MS)
+        dispatch(MotionEvent.ACTION_UP, point, at, downTime, SystemClock.uptimeMillis())
+        device.waitForIdle()
+        Thread.sleep(COMMIT_SETTLE_MS)
+    }
+
     private fun clearField(scenario: ActivityScenario<SwipeTestActivity>) {
         scenario.onActivity { it.editText.setText("") }
         device.waitForIdle()
@@ -936,6 +1089,12 @@ class SwipeTypingTest {
         const val FIELD_BEFORE_DELETE_TAP = "abcde"
         const val FIELD_AFTER_DELETE_TAP = "abcd"
         const val FIELD_BEFORE_RIGHT_SWIPE = "abcde"
+        const val FIELD_BEFORE_LANGUAGE_SWIPE = "abc"
+        val THREE_LOCALES = listOf("ru", "en_US", "en_GB")
+        const val LOCALE_MIDDLE = "en_US"
+        const val LOCALE_PREVIOUS = "ru"
+        const val LOCALE_NEXT = "en_GB"
+        const val LOCALE_TIMEOUT_MS = 8_000L
         const val TAG = "SwipeTest"
         const val STEP_PX = 12f
         const val DELETE_SWIPE_STEP_PX = 10
