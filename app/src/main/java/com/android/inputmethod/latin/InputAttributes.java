@@ -103,11 +103,13 @@ public final class InputAttributes {
         // Make sure that passwords are not displayed in {@link SuggestionStripView}.
         // IVOL: like Yandex - suggestions in search/filter fields too (Telegram search is
         // VARIATION_FILTER); autocorrect stays off there (see mInputTypeNoAutoCorrect).
+        // AUTO_COMPLETE (Tinder chat etc.) only means the app may send its own completions;
+        // those are shown only in fullscreen, so outside fullscreen keep our own words.
         final boolean shouldSuppressSuggestions = mIsPasswordField
                 || InputTypeUtils.isEmailVariation(variation)
                 || InputType.TYPE_TEXT_VARIATION_URI == variation
                 || flagNoSuggestions
-                || flagAutoComplete;
+                || (flagAutoComplete && isFullscreenMode);
         mShouldShowSuggestions = !shouldSuppressSuggestions;
 
         mShouldInsertSpacesAutomatically = InputTypeUtils.isAutoSpaceFriendlyType(inputType);
