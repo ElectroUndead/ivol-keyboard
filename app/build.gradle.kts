@@ -97,6 +97,10 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -111,4 +115,5 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // IVOL: on-device language detection for translate (model bundled, ~1 MB)
     implementation("com.google.mlkit:language-id:17.0.6")
+    testImplementation("junit:junit:4.13.2")
 }
