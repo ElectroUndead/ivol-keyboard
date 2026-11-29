@@ -18,8 +18,11 @@
 #define LATINIME_GESTURE_WEIGHTING_H
 
 #include "defines.h"
+#include "suggest/core/dicnode/dic_node_utils.h"
 #include "suggest/core/dictionary/error_type_utils.h"
 #include "suggest/core/policy/weighting.h"
+#include "suggest/core/session/dic_traverse_session.h"
+#include "suggest/policyimpl/gesture/gesture_scoring_params.h"
 
 namespace latinime {
 
@@ -66,9 +69,19 @@ class GestureWeighting : public Weighting {
         return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
     }
 
+    // Gestures must use the language model as well as the spatial model, otherwise rare
+    // strings that happen to pass closer to the touch points beat common words. The bigram
+    // context is the strongest available signal for multi-word swipes, so enable it here
+    // (it used to be disabled with MAX_VALUE_FOR_WEIGHTING).
     float getNewWordBigramLanguageCost(const DicTraverseSession *const traverseSession,
             const DicNode *const dicNode, MultiBigramMap *const multiBigramMap) const override {
-        return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
+        if (!traverseSession || !dicNode || !multiBigramMap
+                || !traverseSession->getDictionaryStructurePolicy()) {
+            return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
+        }
+        return DicNodeUtils::getBigramNodeImprobability(
+                traverseSession->getDictionaryStructurePolicy(), dicNode, multiBigramMap)
+                * GestureScoringParams::LANGUAGE_WEIGHT;
     }
 
     float getCompletionCost(const DicTraverseSession *const traverseSession,

@@ -34,6 +34,12 @@ class GestureScoringParams {
     static constexpr float PASS_THROUGH_COST = 0.18f;
     static constexpr float BACKWARDS_SEGMENT_PENALTY = 1.2f;
 
+    // Shark2-like shape matching: a key that sits on a sharp turn of the stroke is a
+    // much stronger signal than a key the stroke merely crosses on a straight run.
+    static constexpr float CORNER_TURN_THRESHOLD = 0.15f; // radians
+    static constexpr float CORNER_ANCHOR_BONUS = 0.16f;
+    static constexpr float STRAIGHT_PASS_PENALTY = 0.10f;
+
     static constexpr float BASE_SKIP_POINT_COST = 0.18f;
     static constexpr float SKIP_LOGPROB_WEIGHT = 0.35f;
     static constexpr float MAX_SKIP_PENALTY = 4.5f;
@@ -46,6 +52,7 @@ class GestureScoringParams {
     static constexpr float INTENTIONAL_OMISSION_COST = 0.15f;
 
     static constexpr float TERMINAL_END_DIST_WEIGHT = 0.85f;
+    static constexpr float TERMINAL_PRE_END_DIST_WEIGHT = 0.20f;
     static constexpr float TERMINAL_TAIL_LENGTH_COST = 1.50f;
     static constexpr float TERMINAL_SKIP_POINT_COST = 0.60f;
 

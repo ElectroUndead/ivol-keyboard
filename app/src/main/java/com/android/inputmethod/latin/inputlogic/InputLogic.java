@@ -36,6 +36,8 @@ import com.android.inputmethod.keyboard.Keyboard;
 import com.android.inputmethod.keyboard.KeyboardSwitcher;
 import com.android.inputmethod.latin.Dictionary;
 import com.android.inputmethod.latin.DictionaryFacilitator;
+import com.android.inputmethod.latin.GestureAutoSpaceHelper;
+import com.android.inputmethod.latin.GestureWordBackspaceHelper;
 import com.android.inputmethod.latin.LastComposedWord;
 import com.android.inputmethod.latin.LatinIME;
 import com.android.inputmethod.latin.NgramContext;
@@ -99,6 +101,20 @@ public final class InputLogic {
 
     // Keeps track of most recently inserted text (multi-character key) for reverting
     private String mEnteredText;
+
+    // IVOL: the last word committed from a swipe gesture. The first backspace after it
+    // deletes the whole word (like Yandex/Gboard); later backspaces delete one character.
+    // The "pending" fields survive the deactivation of LastComposedWord that happens at
+    // the end of the event which committed the word (typically a space).
+    private String mLastCommittedGestureWord;
+    private String mLastGestureSeparator;
+    private int mGestureCommitSequence;
+    private int mGestureCommitSequenceAtEventStart;
+    // Unlike typed input, a swiped word always needs a separator before it when the
+    // previous character is a word character. Some fields (for example the Contacts
+    // name field) do not report themselves as auto-space friendly, but they must still
+    // separate two swiped words.
+    private boolean mGestureAutoSpacePending;
 
     // TODO: This boolean is persistent state and causes large side effects at unexpected times.
     // Find a way to remove it for readability.
@@ -438,6 +454,7 @@ public final class InputLogic {
             @Nonnull final Event event, final int keyboardShiftMode,
             final int currentKeyboardScriptId, final LatinIME.UIHandler handler) {
         mWordBeingCorrectedByCursor = null;
+        mGestureCommitSequenceAtEventStart = mGestureCommitSequence;
         final Event processedEvent = mWordComposer.processEvent(event);
         final InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 processedEvent, SystemClock.uptimeMillis(), mSpaceState,
@@ -486,6 +503,14 @@ public final class InputLogic {
         if (Constants.CODE_DELETE != processedEvent.mKeyCode) {
             mEnteredText = null;
         }
+        if (mGestureCommitSequence == mGestureCommitSequenceAtEventStart
+                && Constants.CODE_DELETE != processedEvent.mKeyCode) {
+            // Any input after the gesture word was committed invalidates the
+            // "delete whole swiped word" affordance.
+            mLastCommittedGestureWord = null;
+            mLastGestureSeparator = null;
+            mGestureAutoSpacePending = false;
+        }
         mConnection.endBatchEdit();
         return inputTransaction;
     }
@@ -523,11 +548,18 @@ public final class InputLogic {
             }
         }
         final int codePointBeforeCursor = mConnection.getCodePointBeforeCursor();
-        if (Character.isLetterOrDigit(codePointBeforeCursor)
-                || settingsValues.isUsuallyFollowedBySpace(codePointBeforeCursor)) {
+        final CharSequence textAfterCursor = mConnection.getTextAfterCursor(1, 0);
+        final int codePointAfterCursor = textAfterCursor == null || textAfterCursor.length() == 0
+                ? 0 : Character.codePointAt(textAfterCursor, 0);
+        // IVOL: insert a space before a swiped word, but not when the cursor already sits
+        // at a whitespace boundary or right before closing punctuation.
+        if (GestureAutoSpaceHelper.shouldInsertAutoSpaceBeforeGesture(codePointBeforeCursor,
+                settingsValues.isUsuallyFollowedBySpace(codePointBeforeCursor),
+                codePointAfterCursor)) {
             final boolean autoShiftHasBeenOverriden = keyboardSwitcher.getKeyboardShiftMode() !=
                     getCurrentAutoCapsState(settingsValues);
             mSpaceState = SpaceState.PHANTOM;
+            mGestureAutoSpacePending = true;
             if (!autoShiftHasBeenOverriden) {
                 // When we change the space state, we need to update the shift state of the
                 // keyboard unless it has been overridden manually. This is happening for example
@@ -568,6 +600,7 @@ public final class InputLogic {
     }
 
     public void onCancelBatchInput(final LatinIME.UIHandler handler) {
+        mGestureAutoSpacePending = false;
         mInputLogicHandler.onCancelBatchInput();
         handler.showGesturePreviewAndSuggestionStrip(
                 SuggestedWords.getEmptyInstance(), true /* dismissGestureFloatingPreviewText */);
@@ -1035,6 +1068,28 @@ public final class InputLogic {
             }
             inputTransaction.setRequiresUpdateSuggestions();
         } else {
+            // IVOL: one backspace right after committing a swiped word deletes the whole word
+            // (including the separator that committed it). A later backspace deletes one char.
+            if (mLastCommittedGestureWord != null) {
+                final String committedWord = mLastCommittedGestureWord;
+                final String separator = mLastGestureSeparator;
+                final CharSequence textBeforeCursor =
+                        mConnection.getTextBeforeCursor(committedWord.length()
+                                + (separator == null ? 0 : separator.length()), 0);
+                final int deletionLength = GestureWordBackspaceHelper.getDeletionLength(
+                        committedWord, separator, textBeforeCursor);
+                if (deletionLength > 0) {
+                    mConnection.deleteTextBeforeCursor(deletionLength);
+                    mLastCommittedGestureWord = null;
+                    mLastGestureSeparator = null;
+                    mLastComposedWord.deactivate();
+                    StatsUtils.onBackspaceWordDelete(committedWord.length());
+                    inputTransaction.setRequiresUpdateSuggestions();
+                    return;
+                }
+                mLastCommittedGestureWord = null;
+                mLastGestureSeparator = null;
+            }
             // IVOL: like Yandex - the first backspace right after an auto-correction brings back
             // the word exactly as it was typed (and removes the auto-inserted space).
             if (mLastComposedWord.canRevertCommit()) {
@@ -2040,7 +2095,17 @@ public final class InputLogic {
         }
         mConnection.beginBatchEdit();
         if (SpaceState.PHANTOM == mSpaceState) {
-            insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            if (mGestureAutoSpacePending) {
+                // IVOL: the gesture helper already decided that a separator is needed here.
+                // Do not additionally require the field's auto-space flag.
+                if (settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                        && !mConnection.textBeforeCursorLooksLikeURL()) {
+                    sendKeyCodePoint(settingsValues, Constants.CODE_SPACE);
+                }
+                mGestureAutoSpacePending = false;
+            } else {
+                insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
+            }
         }
         mWordComposer.setBatchInputWord(batchInputText);
         setComposingTextInternal(batchInputText, 1);
@@ -2201,8 +2266,14 @@ public final class InputLogic {
         // what user typed. Note: currently this is done much later in
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
+        final boolean isGestureCommit = mWordComposer.isBatchMode();
         mLastComposedWord = mWordComposer.commitWord(commitType,
                 chosenWordWithSuggestions, separatorString, ngramContext);
+        if (isGestureCommit) {
+            mLastCommittedGestureWord = chosenWord;
+            mLastGestureSeparator = separatorString;
+            ++mGestureCommitSequence;
+        }
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = System.currentTimeMillis() - startTimeMillis;
             Log.d(TAG, "commitChosenWord() : " + runTimeMillis + " ms to run "

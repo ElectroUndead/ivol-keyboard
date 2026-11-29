@@ -59,8 +59,18 @@ float GestureWeighting::getTerminalSpatialCost(
     if (keyId == NOT_AN_INDEX) {
         return 0.5f;
     }
+    // Anchor the end of the word on the last sampled point, but also check the point just
+    // before it. A word that happens to have a key under the stroke tail must not win
+    // unless the stroke actually finishes on that key.
     const float endDistSq = pInfoState->getPointToKeyByIdLength(n - 1, keyId);
-    return endDistSq * GestureScoringParams::TERMINAL_END_DIST_WEIGHT;
+    float cost = endDistSq * GestureScoringParams::TERMINAL_END_DIST_WEIGHT;
+    if (n >= 2 && endDistSq <= GestureScoringParams::MAX_KEY_DIST_SQ) {
+        const float preEndDistSq = pInfoState->getPointToKeyByIdLength(n - 2, keyId);
+        if (preEndDistSq <= GestureScoringParams::MAX_KEY_DIST_SQ) {
+            cost += preEndDistSq * GestureScoringParams::TERMINAL_PRE_END_DIST_WEIGHT;
+        }
+    }
+    return cost;
 }
 
 float GestureWeighting::getOmissionCost(
@@ -146,6 +156,21 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
     for (int j = startIndex; j < inputSize; ++j) {
         const float d2 = pInfoState->getPointToKeyByIdLength(j, keyId);
 
+        // Shark2-style shape matching: the local turn of the stroke tells us whether a
+        // nearby key is a deliberate corner (anchor it) or just lies on a fast straight
+        // run (do not give it the same weight).
+        float turn = 0.0f;
+        if (j > 0 && j < inputSize) {
+            turn = fabsf(pInfoState->getDirection(j) - pInfoState->getDirection(j - 1));
+            if (turn > 2.0f * 3.14159265f) {
+                turn = 0.0f; // invalid direction data
+            } else if (turn > 3.14159265f) {
+                turn = 2.0f * 3.14159265f - turn;
+            }
+        }
+        const float straightness = 1.0f - std::min(
+                1.0f, turn / GestureScoringParams::CORNER_TURN_THRESHOLD);
+
         // Keys passed through along a straight segment between sampled corners/local-minima
         // may not have their own dedicated sampled point, so test segment (j - 1, j).
         if (j >= 1) {
@@ -174,6 +199,8 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
                         }
                         const float candCost = segDistSq * GestureScoringParams::SPATIAL_DIST_WEIGHT
                                 + GestureScoringParams::PASS_THROUGH_COST
+                                + GestureScoringParams::STRAIGHT_PASS_PENALTY * straightness
+                                * (pInfoState->getBeelineSpeedPercentile(j) > 60 ? 1.0f : 0.0f)
                                 + dirPenalty + skipPenalty;
                         if (candCost < bestCost) {
                             bestCost = candCost;
@@ -189,8 +216,14 @@ float GestureWeighting::getMatchedCost(const DicTraverseSession *const traverseS
             const float rawProb = pInfoState->getProbability(j, keyId);
             const float probCost = (rawProb < 100.0f)
                     ? rawProb : GestureScoringParams::FALLBACK_NEG_LOG_PROB;
+            // A sampled point that sits on a sharp turn and close to the key center is
+            // strong evidence that the user intentionally visited this key.
+            const float cornerBonus = (turn > GestureScoringParams::CORNER_TURN_THRESHOLD
+                    && d2 <= 0.64f
+                    && pInfoState->getBeelineSpeedPercentile(j) < 40)
+                            ? GestureScoringParams::CORNER_ANCHOR_BONUS : 0.0f;
             const float candCost = d2 * GestureScoringParams::SPATIAL_DIST_WEIGHT
-                    + probCost * GestureScoringParams::PROB_WEIGHT + skipPenalty;
+                    + probCost * GestureScoringParams::PROB_WEIGHT + skipPenalty - cornerBonus;
             if (candCost < bestCost) {
                 bestCost = candCost;
                 bestNextIndex = j + 1;
