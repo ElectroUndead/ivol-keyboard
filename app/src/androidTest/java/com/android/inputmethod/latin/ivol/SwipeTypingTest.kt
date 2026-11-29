@@ -40,6 +40,7 @@ import com.android.inputmethod.keyboard.Keyboard
 import com.android.inputmethod.keyboard.KeyboardSwitcher
 import com.android.inputmethod.keyboard.KeyboardView
 import com.android.inputmethod.latin.common.Constants
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -245,15 +246,17 @@ class SwipeTypingTest {
             var liveWidth = 0
             var liveHeight = 0
             var nightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+            var decor: View? = null
             var voice: ImageButton? = null
             instrumentation.runOnMainSync {
                 val ime = ClipboardHistory.ime ?: return@runOnMainSync
-                val decor = ime.window?.window?.decorView ?: return@runOnMainSync
-                voice = decor.findViewById<ImageButton>(
+                decor = ime.window?.window?.decorView ?: return@runOnMainSync
+                val bar = decor ?: return@runOnMainSync
+                voice = bar.findViewById<ImageButton>(
                     com.android.inputmethod.latin.R.id.ivol_tb_voice)
                 liveWidth = voice?.width ?: 0
                 liveHeight = voice?.height ?: 0
-                nightMode = decor.context.resources.configuration.uiMode and
+                nightMode = bar.context.resources.configuration.uiMode and
                         Configuration.UI_MODE_NIGHT_MASK
             }
             assertTrue("no live voice button in the top bar", liveWidth > 0 && liveHeight > 0)
@@ -295,41 +298,181 @@ class SwipeTypingTest {
                 }
             }
 
-            // All geometry assertions pass. Now capture the real IME button in each state so the
-            // panel can be inspected; "selected" also tints the glyph like a real recording.
+            // All geometry assertions pass. Draw the real IME decor into a bitmap for each state so
+            // the evidence cannot show a stale compositor frame; selected tints the glyph too.
             val theme = if (nightMode == Configuration.UI_MODE_NIGHT_YES) "night" else "day"
             for (state in states) {
-                instrumentation.runOnMainSync {
-                    val view = voice ?: return@runOnMainSync
-                    view.isPressed = state == "pressed"
-                    view.isSelected = state == "selected"
-                    if (state == "selected") {
-                        // The real IME tints the mic glyph, not the panel background.
-                        view.setColorFilter(
-                            view.context.getColor(
-                                com.android.inputmethod.latin.R.color.ivol_t_on_accent),
-                            PorterDuff.Mode.SRC_IN
-                        )
-                    } else {
-                        view.clearColorFilter()
-                    }
-                    view.refreshDrawableState()
-                    view.invalidate()
-                }
-                device.waitForIdle()
-                capture("voice_panel_${theme}_${state}.png")
+                captureVoiceState("voice_panel_${theme}_${state}.png", decor, voice, state)
             }
             instrumentation.runOnMainSync {
                 val view = voice ?: return@runOnMainSync
-                view.clearColorFilter()
-                view.isPressed = false
-                view.isSelected = false
-                view.refreshDrawableState()
-                view.invalidate()
+                setVoiceStateOnMainThread(view, "default")
             }
-            device.waitForIdle()
         }
     }
+
+    /**
+     * The panel must resolve the approved token for every state in both themes: neutral default,
+     * pressed key colour, accent recording, with the icon outline only on default and pressed.
+     * Rendering the real background into a bitmap makes the colour check deterministic: both a
+     * freshly inflated selector and the live IME button must agree in both themes.
+     */
+    @Test
+    fun topBarVoicePanelResolvesStateColorsInBothThemes() {
+        assertIvolIsTheCurrentIme()
+
+        ActivityScenario.launch(SwipeTestActivity::class.java).use { scenario ->
+            showKeyboard(scenario)
+            waitForKeyboard(scenario)
+
+            val states = listOf("default", "pressed", "selected")
+            var liveWidth = 0
+            var liveHeight = 0
+            var liveTheme = ""
+            var voice: ImageButton? = null
+            val expectedLive = mutableMapOf<String, Int>()
+            instrumentation.runOnMainSync {
+                val ime = ClipboardHistory.ime ?: return@runOnMainSync
+                val decor = ime.window?.window?.decorView ?: return@runOnMainSync
+                val button = decor.findViewById<ImageButton>(
+                    com.android.inputmethod.latin.R.id.ivol_tb_voice) ?: return@runOnMainSync
+                voice = button
+                liveWidth = button.width
+                liveHeight = button.height
+                val night = decor.context.resources.configuration.uiMode and
+                        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                liveTheme = if (night) "night" else "day"
+                val ctx = button.context
+                expectedLive["default"] = ctx.getColor(
+                    com.android.inputmethod.latin.R.color.ivol_t_key)
+                expectedLive["pressed"] = ctx.getColor(
+                    com.android.inputmethod.latin.R.color.ivol_t_key_pressed)
+                expectedLive["selected"] = ctx.getColor(
+                    com.android.inputmethod.latin.R.color.ivol_t_accent)
+            }
+            assertTrue("no live voice button in the top bar", liveWidth > 0 && liveHeight > 0)
+
+            for (uiMode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+                val configuration = Configuration(targetContext.resources.configuration)
+                configuration.uiMode =
+                    (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or uiMode
+                val context = targetContext.createConfigurationContext(configuration)
+                val theme = if (uiMode == Configuration.UI_MODE_NIGHT_YES) "night" else "day"
+                val expected = mapOf(
+                    "default" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_key),
+                    "pressed" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_key_pressed),
+                    "selected" to context.getColor(
+                        com.android.inputmethod.latin.R.color.ivol_t_accent)
+                )
+                val outline = context.getColor(com.android.inputmethod.latin.R.color.ivol_t_icon)
+                for (state in states) {
+                    val actual = renderedPanelColors(context, liveWidth, liveHeight, state)
+                    Log.d(TAG, "resolved $theme $state fill=${hex(actual.first)} " +
+                            "edge=${hex(actual.second)} want=${hex(expected[state]!!)}")
+                    assertEquals("panel $theme $state fill", expected[state]!!, actual.first)
+                    assertEquals(
+                        "panel $theme $state outline",
+                        if (state == "selected") expected[state]!! else outline,
+                        actual.second
+                    )
+                }
+            }
+
+            // The live view's own background must honour the requested state too.
+            for (state in listOf("default", "selected", "pressed")) {
+                val liveRendered = IntArray(1)
+                instrumentation.runOnMainSync {
+                    val view = voice ?: return@runOnMainSync
+                    setVoiceStateOnMainThread(view, state)
+                    assertEquals("live $state selected flag", state == "selected", view.isSelected)
+                    assertEquals("live $state pressed flag", state == "pressed", view.isPressed)
+                    val bitmap = Bitmap.createBitmap(liveWidth, liveHeight, Bitmap.Config.ARGB_8888)
+                    view.background.draw(Canvas(bitmap))
+                    liveRendered[0] = bitmap.getPixel(8, liveHeight / 2)
+                    bitmap.recycle()
+                }
+                Log.d(TAG, "live $liveTheme $state fill=${hex(liveRendered[0])} " +
+                        "want=${hex(expectedLive[state]!!)}")
+                assertEquals("live view $liveTheme $state fill", expectedLive[state]!!,
+                    liveRendered[0])
+            }
+        }
+    }
+
+    /**
+     * Clear both flags, then set only the requested one last. ROMs disagree about which setter
+     * clears the other flag: MuMu clears pressed in setSelected(false), LineageOS clears selected
+     * in setPressed(false). Setting the wanted flag last works on both.
+     */
+    private fun setVoiceStateOnMainThread(view: ImageButton, state: String) {
+        if (view.isPressed) view.isPressed = false
+        if (view.isSelected) view.isSelected = false
+        if (state == "selected") view.isSelected = true
+        if (state == "pressed") view.isPressed = true
+        if (state == "selected") {
+            // The real IME tints the mic glyph, not the panel background.
+            view.setColorFilter(
+                view.context.getColor(com.android.inputmethod.latin.R.color.ivol_t_on_accent),
+                PorterDuff.Mode.SRC_IN
+            )
+        } else {
+            view.clearColorFilter()
+        }
+        view.refreshDrawableState()
+        view.invalidate()
+    }
+
+    /**
+     * Sets the state and draws the live IME decor in one main-thread runnable. Neither an async
+     * voice-state callback nor a stale compositor frame can make the evidence show another state.
+     */
+    private fun captureVoiceState(name: String, decor: View?, voice: ImageButton?, state: String) {
+        val dir = targetContext.getExternalFilesDir(null) ?: return
+        var bitmap: Bitmap? = null
+        instrumentation.runOnMainSync {
+            val target = decor ?: return@runOnMainSync
+            val button = voice ?: return@runOnMainSync
+            setVoiceStateOnMainThread(button, state)
+            if (target.width == 0 || target.height == 0) return@runOnMainSync
+            val image = Bitmap.createBitmap(target.width, target.height, Bitmap.Config.ARGB_8888)
+            target.draw(Canvas(image))
+            bitmap = image
+        }
+        val image = bitmap ?: throw AssertionError("could not draw $name")
+        FileOutputStream(File(dir, name)).use { out ->
+            image.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        image.recycle()
+        Log.d(TAG, "captured $name")
+    }
+
+    /** Draws the real selector into a bitmap and returns (fill at left inset, edge at x=0). */
+    private fun renderedPanelColors(
+        context: android.content.Context, width: Int, height: Int, state: String
+    ): Pair<Int, Int> {
+        val button = ImageButton(context)
+        button.setBackgroundResource(com.android.inputmethod.latin.R.drawable.ivol_toolbar_voice_bg)
+        button.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        button.layout(0, 0, button.measuredWidth, button.measuredHeight)
+        button.isSelected = state == "selected"
+        button.isPressed = state == "pressed"
+        button.refreshDrawableState()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            button.background.setBounds(0, 0, width, height)
+            button.background.draw(Canvas(bitmap))
+            return bitmap.getPixel(8, height / 2) to bitmap.getPixel(0, height / 2)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun hex(color: Int) = String.format("#%08X", color)
 
     /** Draws a background into a bitmap and counts opaque pixels across its centerline. */
     private fun visibleSpanPx(background: Drawable, width: Int, height: Int): Int {
