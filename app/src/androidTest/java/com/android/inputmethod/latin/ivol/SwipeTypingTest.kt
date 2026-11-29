@@ -378,6 +378,20 @@ class SwipeTypingTest {
                         actual.second
                     )
                 }
+
+                // Regression for ROMs where setPressed(false) clears selected (LineageOS).
+                // The synthetic path must still resolve accent for selected on such a ROM.
+                val coupled = object : ImageButton(context) {
+                    override fun setPressed(pressed: Boolean) {
+                        super.setPressed(pressed)
+                        if (!pressed) super.setSelected(false)
+                    }
+                }
+                val coupledColors = renderedPanelColors(coupled, liveWidth, liveHeight, "selected")
+                Log.d(TAG, "coupled $theme selected fill=${hex(coupledColors.first)} " +
+                        "want=${hex(expected["selected"]!!)}")
+                assertEquals("coupled $theme selected fill",
+                    expected["selected"]!!, coupledColors.first)
             }
 
             // The live view's own background must honour the requested state too.
@@ -402,15 +416,11 @@ class SwipeTypingTest {
     }
 
     /**
-     * Clear both flags, then set only the requested one last. ROMs disagree about which setter
-     * clears the other flag: MuMu clears pressed in setSelected(false), LineageOS clears selected
-     * in setPressed(false). Setting the wanted flag last works on both.
+     * The real IME tints the mic glyph when recording; the panel state itself comes from the
+     * shared helper so both the live view and synthetic buttons use the same robust ordering.
      */
     private fun setVoiceStateOnMainThread(view: ImageButton, state: String) {
-        if (view.isPressed) view.isPressed = false
-        if (view.isSelected) view.isSelected = false
-        if (state == "selected") view.isSelected = true
-        if (state == "pressed") view.isPressed = true
+        applyPanelState(view, state)
         if (state == "selected") {
             // The real IME tints the mic glyph, not the panel background.
             view.setColorFilter(
@@ -420,7 +430,6 @@ class SwipeTypingTest {
         } else {
             view.clearColorFilter()
         }
-        view.refreshDrawableState()
         view.invalidate()
     }
 
@@ -448,20 +457,34 @@ class SwipeTypingTest {
         Log.d(TAG, "captured $name")
     }
 
+    /**
+     * Clear both flags, then set only the requested one last. ROMs disagree about which setter
+     * clears the other flag: MuMu clears pressed in setSelected(false), LineageOS clears selected
+     * in setPressed(false). Setting the wanted flag last works on both.
+     */
+    private fun applyPanelState(view: ImageButton, state: String) {
+        if (view.isPressed) view.isPressed = false
+        if (view.isSelected) view.isSelected = false
+        if (state == "selected") view.isSelected = true
+        if (state == "pressed") view.isPressed = true
+        view.refreshDrawableState()
+    }
+
     /** Draws the real selector into a bitmap and returns (fill at left inset, edge at x=0). */
     private fun renderedPanelColors(
         context: android.content.Context, width: Int, height: Int, state: String
+    ): Pair<Int, Int> = renderedPanelColors(ImageButton(context), width, height, state)
+
+    private fun renderedPanelColors(
+        button: ImageButton, width: Int, height: Int, state: String
     ): Pair<Int, Int> {
-        val button = ImageButton(context)
         button.setBackgroundResource(com.android.inputmethod.latin.R.drawable.ivol_toolbar_voice_bg)
         button.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
         )
         button.layout(0, 0, button.measuredWidth, button.measuredHeight)
-        button.isSelected = state == "selected"
-        button.isPressed = state == "pressed"
-        button.refreshDrawableState()
+        applyPanelState(button, state)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             button.background.setBounds(0, 0, width, height)
